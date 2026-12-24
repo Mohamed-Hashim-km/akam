@@ -13,6 +13,7 @@ import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 import "swiper/css";
 import "swiper/css/navigation";
 import Button from "./ui/Button";
+import CoverImage from "./ui/CoverImage";
 
 export interface Story {
   id: string;
@@ -224,7 +225,7 @@ export const LatestStories: React.FC<LatestStoriesProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 opacity-60">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="flex flex-col gap-3">
-                  <div className="w-full aspect-[4/5] rounded-2xl bg-gray-100 animate-pulse" />
+                  <div className="w-full aspect-square rounded-[22px] bg-gray-100 animate-pulse" />
                   <div className="h-3.5 w-1/3 bg-gray-100 rounded-full animate-pulse" />
                   <div className="h-5 w-5/6 bg-gray-100 rounded-md animate-pulse" />
                   <div className="h-3.5 w-3/4 bg-gray-100 rounded-md animate-pulse" />
@@ -295,19 +296,16 @@ export const LatestStories: React.FC<LatestStoriesProps> = ({
                     >
                       {/* ── Image ── */}
                       <div className="relative w-full aspect-square rounded-[22px] overflow-hidden bg-gray-100 mb-3 sm:mb-4 shadow-xs">
-                        <Image
+                        <CoverImage
                           src={story.imageSrc}
                           alt={story.title}
-                          fill
                           priority={index < 2}
-                          unoptimized
-                          sizes="(max-width: 640px) 85vw, (max-width: 1024px) 40vw, 33vw"
-                          className="object-cover group-hover/card:scale-[1.04] transition-transform duration-500 ease-out"
+                          backdropClassName="group-hover/card:scale-[1.35]"
                         />
 
                         {/* Video play indicator */}
                         {isVideo && (
-                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
                             <div className="w-12 h-12 rounded-full bg-white/85 backdrop-blur-xs flex items-center justify-center shadow-md group-hover/card:scale-110 transition-transform">
                               <Play className="w-5 h-5 fill-current ml-0.5 text-gray-900" />
                             </div>

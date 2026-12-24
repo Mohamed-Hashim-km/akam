@@ -90,6 +90,7 @@ import {
   Maximize2,
 } from "lucide-react";
 import Button from "@/components/ui/Button";
+import CoverImage from "@/components/ui/CoverImage";
 import AuthModal from "@/components/AuthModal";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 import SubscriptionManagementPanel from "@/components/SubscriptionManagementPanel";
@@ -3296,7 +3297,7 @@ function EditorialDashboardContent() {
     if (!mdStr) return "";
     let html = mdStr.replace(/\r\n/g, "\n");
     html = html.replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ");
-    html = html.replace(/!\[(.*?)\]\((.*?)\)/g, '<div contenteditable="false" class="my-6 text-center select-none"><img src="$2" alt="$1" class="max-h-[420px] w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-cover inline-block" /></div><p><br></p>');
+    html = html.replace(/!\[(.*?)\]\((.*?)\)/g, '<div contenteditable="false" class="my-6 text-center select-none"><img src="$2" alt="$1" class="max-h-[420px] max-w-full w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-contain inline-block" /></div><p><br></p>');
     html = html.replace(/^###\s+(.*)$/gm, '<h3 class="text-xl font-bold my-3 text-gray-900">$1</h3>');
     html = html.replace(/^##\s+(.*)$/gm, '<h2 class="text-2xl font-bold my-4 text-gray-950">$1</h2>');
     html = html.replace(/\*\*(.*?)\*\*/g, "<b>$1</b>").replace(/__(.*?)__/g, "<b>$1</b>");
@@ -3380,7 +3381,7 @@ function EditorialDashboardContent() {
                 <img
                   src={formatAssetUrl(part.src)}
                   alt={part.alt}
-                  className="w-full max-w-3xl h-auto max-h-[500px] object-cover rounded-2xl shadow-xs border border-gray-100 group-hover:brightness-95 transition-all"
+                  className="w-auto max-w-full h-auto max-h-[500px] object-contain rounded-2xl shadow-xs border border-gray-100 group-hover:brightness-95 transition-all"
                   onError={(e) => {
                     (e.currentTarget as HTMLElement).style.display = "none";
                   }}
@@ -3954,12 +3955,10 @@ function EditorialDashboardContent() {
                           {/* Story Cover */}
                           <div className="relative w-full aspect-[16/9] rounded-2xl overflow-hidden bg-gray-100 mb-4 shadow-xs">
                             {story.coverImageUrl ? (
-                              <Image
+                              <CoverImage
                                 src={story.coverImageUrl}
                                 alt={story.title || "Story Cover"}
-                                fill
-                                unoptimized
-                                className="object-cover group-hover/card:scale-105 transition-transform duration-500"
+                                backdropClassName="group-hover/card:scale-[1.35]"
                               />
                             ) : (
                               <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-gray-50 via-gray-100 to-emerald-50/40 p-4 text-center">
@@ -4178,12 +4177,10 @@ function EditorialDashboardContent() {
                         {/* Story Cover */}
                         <div className="relative w-full aspect-[16/9] rounded-2xl overflow-hidden bg-gray-100 mb-4 shadow-xs">
                           {story.coverImageUrl ? (
-                            <Image
+                            <CoverImage
                               src={story.coverImageUrl}
                               alt={story.title || "Story Cover"}
-                              fill
-                              unoptimized
-                              className="object-cover group-hover/card:scale-105 transition-transform duration-500"
+                              backdropClassName="group-hover/card:scale-[1.35]"
                             />
                           ) : (
                             <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-gray-50 via-gray-100 to-purple-50/40 p-4 text-center">
@@ -7950,11 +7947,10 @@ function EditorialDashboardContent() {
                     } else if (selectedStory.coverImageUrl) {
                       return (
                         <div className="relative w-full h-full">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
+                          <CoverImage
                             src={formatAssetUrl(selectedStory.coverImageUrl)}
                             alt={selectedStory.title}
-                            className="w-full h-full object-cover"
+                            backdropClassName="opacity-75 brightness-75"
                           />
                           {selectedStory.mediaUrl && (
                             <a
@@ -8109,16 +8105,15 @@ function EditorialDashboardContent() {
                             }`}
                             title={`Inspect image #${idx + 1}`}
                           >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
+                            <CoverImage
                               src={formatAssetUrl(img.src)}
                               alt={img.alt}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              backdropClassName="opacity-70 brightness-75 group-hover:scale-[1.35]"
                             />
-                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                            <div className="absolute inset-0 z-10 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
                               <Maximize2 className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow-md" />
                             </div>
-                            <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
+                            <span className="absolute bottom-1 left-1 z-10 bg-black/75 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
                               #{idx + 1} {idx === 0 ? "(Cover)" : ""}
                             </span>
                           </div>
@@ -8131,36 +8126,36 @@ function EditorialDashboardContent() {
 
               {/* Article Cover Image */}
               {selectedStory.submissionType !== "VIDEO" && selectedStory.submissionType !== "PAINTING" && (selectedStory.coverImageUrl || selectedStory.mediaUrl) && (
-                <div
-                  onClick={() =>
-                    setLightboxState({
-                      isOpen: true,
-                      images: [
-                        {
-                          src: selectedStory.coverImageUrl || selectedStory.mediaUrl || "",
-                          alt: selectedStory.title || "Cover Preview",
-                          title: selectedStory.title,
-                        },
-                      ],
-                      initialIndex: 0,
-                      title: selectedStory.title,
-                      subtitle: `By ${selectedStory.authorName || selectedStory.authorEmail || "Author"}`,
-                      badgeLabel: selectedStory.category || "Article",
-                    })
-                  }
-                  className="relative w-48 sm:w-64 md:w-80 aspect-square mx-auto mb-6 sm:mb-8 shrink-0 rounded-[18px] sm:rounded-[22px] overflow-hidden bg-gray-100 border border-gray-200/80 shadow-md group cursor-zoom-in hover:border-gray-400 transition-all"
-                >
-                  <Image
-                    src={formatAssetUrl(selectedStory.coverImageUrl || selectedStory.mediaUrl || "")}
-                    alt={selectedStory.title || "Cover Preview"}
-                    fill
-                    priority
-                    unoptimized
-                    className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-                    <div className="bg-black/75 text-white text-xs px-2.5 py-1 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow-md">
-                      <Maximize2 className="w-3.5 h-3.5 text-[#E4F953]" /> Expand
+                <div className="flex justify-center mb-6 sm:mb-8 shrink-0">
+                  <div
+                    onClick={() =>
+                      setLightboxState({
+                        isOpen: true,
+                        images: [
+                          {
+                            src: selectedStory.coverImageUrl || selectedStory.mediaUrl || "",
+                            alt: selectedStory.title || "Cover Preview",
+                            title: selectedStory.title,
+                          },
+                        ],
+                        initialIndex: 0,
+                        title: selectedStory.title,
+                        subtitle: `By ${selectedStory.authorName || selectedStory.authorEmail || "Author"}`,
+                        badgeLabel: selectedStory.category || "Article",
+                      })
+                    }
+                    className="relative inline-flex items-center justify-center max-w-full rounded-[18px] sm:rounded-[22px] overflow-hidden bg-gray-100 border border-gray-200/80 shadow-md group cursor-zoom-in hover:border-gray-400 transition-all"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={formatAssetUrl(selectedStory.coverImageUrl || selectedStory.mediaUrl || "")}
+                      alt={selectedStory.title || "Cover Preview"}
+                      className="block w-auto max-w-full h-auto max-h-[440px] object-contain"
+                    />
+                    <div className="absolute inset-0 z-10 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                      <div className="bg-black/75 text-white text-xs px-2.5 py-1 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow-md">
+                        <Maximize2 className="w-3.5 h-3.5 text-[#E4F953]" /> Expand
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -10509,9 +10504,9 @@ function EditorialDashboardContent() {
                 onClick={() => authorCoverInputRef.current?.click()}
               >
                 {storyStudioCoverPreview ? (
-                  <div className="relative w-full max-w-xs h-40 rounded-xl overflow-hidden shadow-xs border border-gray-200 bg-gray-100">
+                  <div className="relative inline-flex items-center justify-center max-w-full rounded-xl overflow-hidden shadow-xs border border-gray-200 bg-gray-100">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={storyStudioCoverPreview} alt="Cover Preview" className="w-full h-full object-cover" />
+                    <img src={storyStudioCoverPreview} alt="Cover Preview" className="block max-w-full max-h-[240px] w-auto h-auto object-contain" />
                     <Button
                       type="button"
                       variant="secondary"
@@ -10521,7 +10516,7 @@ function EditorialDashboardContent() {
                         setStoryStudioCoverFile(null);
                         setStoryStudioCoverPreview(null);
                       }}
-                      className="absolute top-2 right-2 text-xs py-1 px-2.5 shadow-md bg-white"
+                      className="absolute top-2 right-2 z-10 text-xs py-1 px-2.5 shadow-md bg-white"
                     >
                       Change Cover
                     </Button>
@@ -10773,7 +10768,7 @@ function EditorialDashboardContent() {
                             const json = await res.json();
                             if (authorEditorRef.current) {
                               authorEditorRef.current.focus();
-                              const imgHtml = `<div contenteditable="false" class="my-6 text-center select-none"><img src="${json.url}" alt="Inline image" class="max-h-[420px] w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-cover inline-block" /></div><p><br></p>`;
+                              const imgHtml = `<div contenteditable="false" class="my-6 text-center select-none"><img src="${json.url}" alt="Inline image" class="max-h-[420px] max-w-full w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-contain inline-block" /></div><p><br></p>`;
                               document.execCommand("insertHTML", false, imgHtml);
                               setStoryStudioContent(authorEditorRef.current.innerHTML);
                             }
@@ -11354,12 +11349,12 @@ function EditorialDashboardContent() {
                       className="relative border-2 border-dashed border-gray-200 hover:border-gray-400 rounded-2xl p-3 bg-gray-50/50 flex flex-col items-center justify-center text-center cursor-pointer min-h-[100px] transition-all group"
                     >
                       {addSubmissionPaintingPreview ? (
-                        <div className="relative w-full max-w-xs h-28 rounded-xl overflow-hidden shadow-xs border border-gray-200 bg-gray-100 flex items-center justify-center">
+                        <div className="relative inline-flex items-center justify-center max-w-full rounded-xl overflow-hidden shadow-xs border border-gray-200 bg-gray-100">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={addSubmissionPaintingPreview}
                             alt="Cover Preview"
-                            className="w-full h-full object-cover"
+                            className="block max-w-full max-h-[180px] w-auto h-auto object-contain"
                           />
                           <button
                             type="button"
@@ -11368,7 +11363,7 @@ function EditorialDashboardContent() {
                               setAddSubmissionPaintingFile(null);
                               setAddSubmissionPaintingPreview(null);
                             }}
-                            className="absolute top-2 right-2 text-[10px] py-0.5 px-2 rounded-lg shadow-md bg-white text-rose-600 font-semibold cursor-pointer border border-gray-200"
+                            className="absolute top-2 right-2 z-10 text-[10px] py-0.5 px-2 rounded-lg shadow-md bg-white text-rose-600 font-semibold cursor-pointer border border-gray-200"
                           >
                             Remove
                           </button>

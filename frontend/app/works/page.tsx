@@ -32,6 +32,7 @@ import {
   ArrowUpDown,
 } from "lucide-react";
 import Button from "@/components/ui/Button";
+import CoverImage from "@/components/ui/CoverImage";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 
 interface Story {
@@ -345,8 +346,9 @@ function WorksCatalogContent() {
             );
           } else {
             return (
-              <div key={idx} className="relative w-full aspect-[16/9] rounded-[24px] overflow-hidden my-6 bg-gray-100 border border-gray-200 shadow-xs">
-                <Image src={part.src} alt={part.alt} fill unoptimized className="object-cover" />
+              <div key={idx} className="my-6 flex justify-center rounded-[24px] overflow-hidden bg-gray-100 border border-gray-200 shadow-xs">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={part.src} alt={part.alt} className="block w-auto max-w-full h-auto max-h-[600px] object-contain" />
               </div>
             );
           }
@@ -843,12 +845,10 @@ function WorksCatalogContent() {
                         >
                           {/* Story / Work Cover */}
                           <div className="relative w-full aspect-[16/10] rounded-[18px] overflow-hidden bg-gray-100 mb-3.5 shadow-xs">
-                            <Image
+                            <CoverImage
                               src={imageSource}
                               alt={story.title}
-                              fill
-                              unoptimized
-                              className="object-cover group-hover/card:scale-105 transition-transform duration-500"
+                              backdropClassName="group-hover/card:scale-[1.35]"
                             />
 
                             {/* Category / Type Badge */}
@@ -860,7 +860,7 @@ function WorksCatalogContent() {
 
                             {/* Video play indicator */}
                             {isVideo && (
-                              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                              <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
                                 <div className="w-12 h-12 rounded-full bg-black/60 backdrop-blur-xs flex items-center justify-center shadow-lg group-hover/card:scale-110 group-hover/card:bg-[#E4F953] transition-all">
                                   <Play className="w-5 h-5 fill-white text-white group-hover/card:fill-black group-hover/card:text-black ml-0.5 transition-colors" />
                                 </div>
@@ -977,8 +977,9 @@ function WorksCatalogContent() {
             </div>
 
             {selectedStory.coverImageUrl && (
-              <div className="relative w-full max-w-md mx-auto aspect-[3/4] sm:aspect-[4/5] rounded-[28px] overflow-hidden mb-6 bg-gray-100 border border-gray-200 shadow-md">
-                <Image src={selectedStory.coverImageUrl} alt={selectedStory.title} fill unoptimized className="object-cover" />
+              <div className="relative mx-auto mb-6 max-w-full rounded-[28px] overflow-hidden bg-gray-100 border border-gray-200 shadow-md inline-flex justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={selectedStory.coverImageUrl} alt={selectedStory.title} className="block w-auto max-w-full h-auto max-h-[460px] object-contain" />
               </div>
             )}
 

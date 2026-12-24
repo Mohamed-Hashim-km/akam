@@ -48,6 +48,7 @@ import {
   Clock,
 } from "lucide-react";
 import Button from "@/components/ui/Button";
+import CoverImage from "@/components/ui/CoverImage";
 import { API_BASE_URL, apiFetch } from "@/lib/config";
 
 export interface PaintingImageItem {
@@ -589,7 +590,7 @@ export default function SubmitWorkPage() {
     if (!mdStr) return "";
     let html = mdStr.replace(/\r\n/g, "\n");
     html = html.replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ");
-    html = html.replace(/!\[(.*?)\]\((.*?)\)/g, '<div contenteditable="false" class="my-6 text-center select-none"><img src="$2" alt="$1" class="max-h-[420px] w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-cover inline-block" /></div><p><br></p>');
+    html = html.replace(/!\[(.*?)\]\((.*?)\)/g, '<div contenteditable="false" class="my-6 text-center select-none"><img src="$2" alt="$1" class="max-h-[420px] max-w-full w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-contain inline-block" /></div><p><br></p>');
     html = html.replace(/^###\s+(.*)$/gm, '<h3 class="text-xl font-bold my-3 text-gray-900">$1</h3>');
     html = html.replace(/^##\s+(.*)$/gm, '<h2 class="text-2xl font-bold my-4 text-gray-950">$1</h2>');
     html = html.replace(/\*\*(.*?)\*\*/g, "<b>$1</b>").replace(/__(.*?)__/g, "<b>$1</b>");
@@ -664,7 +665,7 @@ export default function SubmitWorkPage() {
         const data = await res.json();
         if (editorRef.current) {
           editorRef.current.focus();
-          document.execCommand("insertHTML", false, `<div contenteditable="false" class="my-6 text-center select-none"><img src="${data.url}" alt="Inline image" class="max-h-[420px] w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-cover inline-block" /></div><p><br></p>`);
+          document.execCommand("insertHTML", false, `<div contenteditable="false" class="my-6 text-center select-none"><img src="${data.url}" alt="Inline image" class="max-h-[420px] max-w-full w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-contain inline-block" /></div><p><br></p>`);
           setContent(editorRef.current.innerHTML);
         }
       } else alert("Failed to upload inline image");
@@ -1075,7 +1076,7 @@ export default function SubmitWorkPage() {
         ) : (
           <div className="space-y-4 pt-2 text-gray-900 font-normal text-base sm:text-lg">
             {parts.map((part, index) => {
-              if (part.type === "image") return <div key={index} className="my-6 sm:my-8 flex justify-center"><img src={part.src} alt={part.alt} className="w-full max-w-3xl h-auto max-h-[500px] object-cover rounded-2xl" /></div>;
+              if (part.type === "image") return <div key={index} className="my-6 sm:my-8 flex justify-center"><img src={part.src} alt={part.alt} className="w-auto max-w-full h-auto max-h-[500px] object-contain rounded-2xl" /></div>;
               const renderedChunkHtml = convertMarkdownToHtml(part.value);
               return <div key={index} className="prose prose-lg max-w-none text-gray-900 leading-[1.9] font-normal [&_p]:mb-6 [&_p]:mt-0 [&_p]:leading-[1.9] [&_p]:text-[#1A1A1A] [&_b]:font-bold [&_strong]:font-bold [&_i]:italic [&_em]:italic [&_a]:text-emerald-700 [&_a]:underline [&_a]:font-medium [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:mb-4 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:mt-6 [&_h2]:mb-3 [&_h2]:text-gray-950 [&_h3]:text-xl [&_h3]:font-bold [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-gray-900 [&_blockquote]:border-l-4 [&_blockquote]:border-emerald-500 [&_blockquote]:pl-4 [&_blockquote]:py-2 [&_blockquote]:italic [&_blockquote]:my-4 [&_blockquote]:bg-gray-50/70 [&_blockquote]:rounded-r-xl" dangerouslySetInnerHTML={{ __html: renderedChunkHtml }} />;
             })}
@@ -1293,9 +1294,10 @@ export default function SubmitWorkPage() {
                     onClick={() => !coverPreview && coverInputRef.current?.click()}
                   >
                     {coverPreview ? (
-                      <div className="relative w-full max-w-xs aspect-[4/3] rounded-[24px] overflow-hidden shadow-sm border border-gray-200 bg-gray-100">
-                        <Image src={coverPreview} alt="Cover Preview" fill className="object-cover" unoptimized />
-                        <Button type="button" variant="secondary" size="sm" onClick={(e) => { e.stopPropagation(); setCoverFile(null); setCoverPreview(null); }} className="absolute top-3 right-3 shadow-md">Change Cover</Button>
+                      <div className="relative inline-flex items-center justify-center max-w-full rounded-[24px] overflow-hidden shadow-sm border border-gray-200 bg-gray-100">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={coverPreview} alt="Cover Preview" className="block max-w-full max-h-[380px] w-auto h-auto object-contain" />
+                        <Button type="button" variant="secondary" size="sm" onClick={(e) => { e.stopPropagation(); setCoverFile(null); setCoverPreview(null); }} className="absolute top-3 right-3 z-10 shadow-md">Change Cover</Button>
                       </div>
                     ) : (
                       <div className="w-full flex flex-col items-center justify-center py-4">
@@ -1461,15 +1463,14 @@ export default function SubmitWorkPage() {
                             >
                               {/* Image Aspect Box */}
                               <div className="relative aspect-[4/3] w-full bg-gray-900 overflow-hidden">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
+                                <CoverImage
                                   src={item.previewUrl}
                                   alt={item.name || `Artwork #${idx + 1}`}
-                                  className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
+                                  backdropClassName="opacity-70 brightness-75 group-hover:scale-[1.35]"
                                 />
 
                                 {/* Top Badges */}
-                                <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                                <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
                                   <span
                                     className={`text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs ${
                                       isFirst
@@ -1489,7 +1490,7 @@ export default function SubmitWorkPage() {
                                 </div>
 
                                 {/* Action button on top right */}
-                                <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
+                                <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1">
                                   <button
                                     type="button"
                                     onClick={() => handleRemovePaintingImage(item.id)}
@@ -1588,12 +1589,12 @@ export default function SubmitWorkPage() {
 
                   {paintingCoverPreview ? (
                     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-2xl border border-purple-200 bg-purple-50/30">
-                      <div className="relative w-32 sm:w-40 aspect-[4/3] rounded-xl overflow-hidden shadow-xs border border-purple-200 bg-gray-100 shrink-0">
+                      <div className="relative inline-flex items-center justify-center max-w-[180px] rounded-xl overflow-hidden shadow-xs border border-purple-200 bg-gray-100 shrink-0">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={paintingCoverPreview}
                           alt="Custom Cover Preview"
-                          className="w-full h-full object-cover"
+                          className="block max-w-full max-h-[160px] w-auto h-auto object-contain"
                         />
                       </div>
                       <div className="flex-1 min-w-0">
@@ -1782,13 +1783,12 @@ export default function SubmitWorkPage() {
                   >
                     {coverPreview ? (
                       <div className="relative w-full max-w-sm aspect-video rounded-2xl overflow-hidden shadow-sm border border-gray-200 bg-gray-900 group">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
+                        <CoverImage
                           src={coverPreview}
                           alt="Thumbnail Preview"
-                          className="w-full h-full object-cover"
+                          backdropClassName="opacity-75 brightness-75"
                         />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                        <div className="absolute inset-0 z-10 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1801,7 +1801,7 @@ export default function SubmitWorkPage() {
                             Change Thumbnail
                           </button>
                         </div>
-                        <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                        <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={(e) => {

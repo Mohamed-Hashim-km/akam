@@ -33,6 +33,7 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation } from "swiper/modules";
 import type { Swiper as SwiperClass } from "swiper";
 import Button from "@/components/ui/Button";
+import CoverImage from "@/components/ui/CoverImage";
 import AuthModal from "@/components/AuthModal";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 import { useSubscription } from "@/lib/useSubscription";
@@ -509,7 +510,7 @@ export default function WorkDetailPage() {
     if (!mdStr) return "";
     let html = mdStr.replace(/\r\n/g, "\n");
     html = html.replace(/&nbsp;/gi, " ").replace(/&#160;/gi, " ");
-    html = html.replace(/!\[(.*?)\]\((.*?)\)/g, '<div contenteditable="false" class="my-6 text-center select-none"><img src="$2" alt="$1" class="max-h-[420px] w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-cover inline-block" /></div><p><br></p>');
+    html = html.replace(/!\[(.*?)\]\((.*?)\)/g, '<div contenteditable="false" class="my-6 text-center select-none"><img src="$2" alt="$1" class="max-h-[420px] max-w-full w-auto mx-auto rounded-2xl border border-gray-200 shadow-md object-contain inline-block" /></div><p><br></p>');
     html = html.replace(/^###\s+(.*)$/gm, '<h3 class="text-xl font-bold my-3 text-gray-900">$1</h3>');
     html = html.replace(/^##\s+(.*)$/gm, '<h2 class="text-2xl font-bold my-4 text-gray-950">$1</h2>');
     html = html.replace(/\*\*(.*?)\*\*/g, "<b>$1</b>").replace(/__(.*?)__/g, "<b>$1</b>");
@@ -578,7 +579,7 @@ export default function WorkDetailPage() {
                 <img
                   src={formatAssetUrl(part.src)}
                   alt={part.alt}
-                  className="w-full max-w-3xl h-auto max-h-[500px] object-cover rounded-2xl shadow-xs"
+                  className="w-auto max-w-full h-auto max-h-[500px] object-contain rounded-2xl shadow-xs"
                 />
               </div>
             );
@@ -1095,7 +1096,7 @@ export default function WorkDetailPage() {
                             <img
                               src={formatAssetUrl(img.src)}
                               alt={img.alt || `Thumbnail ${idx + 1}`}
-                              className="w-full h-full object-cover filter blur-[2px] brightness-50"
+                              className="w-full h-full object-contain filter blur-[2px] brightness-50"
                             />
                             <div className="absolute inset-0 flex items-center justify-center bg-black/40">
                               <Lock className="w-3.5 h-3.5 text-white/90" />
@@ -1179,7 +1180,7 @@ export default function WorkDetailPage() {
                         key={idx}
                         type="button"
                         onClick={() => setActivePaintingIndex(idx)}
-                        className={`relative flex-shrink-0 w-20 sm:w-24 aspect-[4/3] rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                        className={`relative flex-shrink-0 w-20 sm:w-24 aspect-[4/3] rounded-xl overflow-hidden bg-gray-900 border-2 transition-all cursor-pointer ${
                           idx === currentIdx
                             ? "border-purple-600 ring-2 ring-purple-300 scale-102 shadow-md"
                             : "border-transparent opacity-60 hover:opacity-100 hover:border-gray-300"
@@ -1189,7 +1190,7 @@ export default function WorkDetailPage() {
                         <img
                           src={formatAssetUrl(img.src)}
                           alt={img.alt || `Thumbnail ${idx + 1}`}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
                         />
                         <span className="absolute bottom-1 right-1 text-[9px] font-bold bg-black/70 text-white px-1 rounded">
                           #{idx + 1}
@@ -1514,12 +1515,10 @@ export default function WorkDetailPage() {
                       className="flex flex-col flex-1 h-full w-full bg-white border border-gray-200 rounded-2xl p-4 hover:shadow-md transition-all duration-300 group/card cursor-pointer shadow-xs"
                     >
                       <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-gray-100 mb-3 shadow-xs shrink-0">
-                        <Image
+                        <CoverImage
                           src={imageSource}
                           alt={otherStory.title}
-                          fill
-                          unoptimized
-                          className="object-cover group-hover/card:scale-105 transition-transform duration-500"
+                          backdropClassName="group-hover/card:scale-[1.35]"
                         />
 
                         <div className="absolute top-2 left-2 z-10">
@@ -1530,7 +1529,7 @@ export default function WorkDetailPage() {
 
                         {/* Video play indicator */}
                         {isVideo && (
-                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
                             <div className="w-10 h-10 rounded-full bg-white/75 backdrop-blur-xs flex items-center justify-center shadow-md group-hover/card:scale-110 transition-transform">
                               <Play className="w-4 h-4 fill-current ml-0.5 text-gray-900" />
                             </div>

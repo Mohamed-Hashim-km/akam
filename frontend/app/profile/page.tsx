@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { User, Edit2, Upload, BookOpen, Clock, FileCheck, Shield, ChevronRight, LogOut, Send, FileText, CheckCircle2, Filter, Trash2, X, Eye, XCircle, Palette, Video, Play, GraduationCap, AlertCircle, Calendar, Sparkles } from "lucide-react";
 import Button from "@/components/ui/Button";
+import CoverImage from "@/components/ui/CoverImage";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 import type { StudentApplicationData } from "@/components/StudentVerificationModal";
 
@@ -937,12 +938,9 @@ export default function ProfilePage() {
                   >
                     <div className="flex items-center gap-4">
                       <div className="relative w-16 h-16 rounded-2xl bg-gray-100 overflow-hidden shrink-0">
-                        <Image
+                        <CoverImage
                           src={story.coverImageUrl || "/images/stories/ramachi.jpg"}
                           alt={story.title}
-                          fill
-                          className="object-cover"
-                          unoptimized
                         />
                       </div>
                       <div className="flex-1 min-w-0">
@@ -1353,11 +1351,10 @@ export default function ProfilePage() {
                   } else if (previewStory.coverImageUrl) {
                     return (
                       <div className="relative w-full h-full">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
+                        <CoverImage
                           src={formatAssetUrl(previewStory.coverImageUrl)}
                           alt={previewStory.title}
-                          className="w-full h-full object-cover"
+                          backdropClassName="opacity-75 brightness-75"
                         />
                         {previewStory.mediaUrl && (
                           <a
@@ -1454,17 +1451,17 @@ export default function ProfilePage() {
               );
             })()}
 
-            {/* Article Cover Image (Card style matching LatestStories) */}
+            {/* Article Cover Image */}
             {previewStory.submissionType !== "VIDEO" && previewStory.submissionType !== "PAINTING" && (previewStory.coverImageUrl || previewStory.mediaUrl) && (
-              <div className="relative w-64 sm:w-72 md:w-80 aspect-square mx-auto mb-8 shrink-0 rounded-[22px] overflow-hidden bg-gray-100 border border-gray-200/80 shadow-md">
-                <Image
-                  src={formatAssetUrl(previewStory.coverImageUrl || previewStory.mediaUrl || "")}
-                  alt={previewStory.title || "Cover Preview"}
-                  fill
-                  priority
-                  unoptimized
-                  className="object-cover object-center"
-                />
+              <div className="flex justify-center mb-8 shrink-0">
+                <div className="relative inline-flex items-center justify-center max-w-full rounded-[22px] overflow-hidden bg-gray-100 border border-gray-200/80 shadow-md">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={formatAssetUrl(previewStory.coverImageUrl || previewStory.mediaUrl || "")}
+                    alt={previewStory.title || "Cover Preview"}
+                    className="block w-auto max-w-full h-auto max-h-[440px] object-contain"
+                  />
+                </div>
               </div>
             )}
 
