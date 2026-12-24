@@ -48,7 +48,6 @@ import {
   Clock,
 } from "lucide-react";
 import Button from "@/components/ui/Button";
-import CoverImage from "@/components/ui/CoverImage";
 import { API_BASE_URL, apiFetch } from "@/lib/config";
 
 export interface PaintingImageItem {
@@ -1463,10 +1462,11 @@ export default function SubmitWorkPage() {
                             >
                               {/* Image Aspect Box */}
                               <div className="relative aspect-[4/3] w-full bg-gray-900 overflow-hidden">
-                                <CoverImage
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
                                   src={item.previewUrl}
                                   alt={item.name || `Artwork #${idx + 1}`}
-                                  backdropClassName="opacity-70 brightness-75 group-hover:scale-[1.35]"
+                                  className="w-full h-full object-cover object-center group-hover:scale-102 transition-transform duration-300"
                                 />
 
                                 {/* Top Badges */}
@@ -1783,10 +1783,11 @@ export default function SubmitWorkPage() {
                   >
                     {coverPreview ? (
                       <div className="relative w-full max-w-sm aspect-video rounded-2xl overflow-hidden shadow-sm border border-gray-200 bg-gray-900 group">
-                        <CoverImage
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
                           src={coverPreview}
                           alt="Thumbnail Preview"
-                          backdropClassName="opacity-75 brightness-75"
+                          className="w-full h-full object-cover object-center"
                         />
                         <div className="absolute inset-0 z-10 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                           <button

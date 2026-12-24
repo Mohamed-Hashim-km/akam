@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { User, Edit2, Upload, BookOpen, Clock, FileCheck, Shield, ChevronRight, LogOut, Send, FileText, CheckCircle2, Filter, Trash2, X, Eye, XCircle, Palette, Video, Play, GraduationCap, AlertCircle, Calendar, Sparkles } from "lucide-react";
 import Button from "@/components/ui/Button";
-import CoverImage from "@/components/ui/CoverImage";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 import type { StudentApplicationData } from "@/components/StudentVerificationModal";
 
@@ -937,10 +936,13 @@ export default function ProfilePage() {
                     className="p-5 bg-white border border-gray-200 rounded-[24px] flex flex-col justify-between gap-4 shadow-xs hover:border-gray-300 transition-all"
                   >
                     <div className="flex items-center gap-4">
-                      <div className="relative w-16 h-16 rounded-2xl bg-gray-100 overflow-hidden shrink-0">
-                        <CoverImage
+                      <div className="relative w-14 aspect-[3/4] rounded-xl bg-gray-100 overflow-hidden shrink-0">
+                        <Image
                           src={story.coverImageUrl || "/images/stories/ramachi.jpg"}
                           alt={story.title}
+                          fill
+                          className="object-cover object-top"
+                          unoptimized
                         />
                       </div>
                       <div className="flex-1 min-w-0">
@@ -1351,10 +1353,11 @@ export default function ProfilePage() {
                   } else if (previewStory.coverImageUrl) {
                     return (
                       <div className="relative w-full h-full">
-                        <CoverImage
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
                           src={formatAssetUrl(previewStory.coverImageUrl)}
                           alt={previewStory.title}
-                          backdropClassName="opacity-75 brightness-75"
+                          className="w-full h-full object-cover object-center"
                         />
                         {previewStory.mediaUrl && (
                           <a

@@ -90,7 +90,6 @@ import {
   Maximize2,
 } from "lucide-react";
 import Button from "@/components/ui/Button";
-import CoverImage from "@/components/ui/CoverImage";
 import AuthModal from "@/components/AuthModal";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 import SubscriptionManagementPanel from "@/components/SubscriptionManagementPanel";
@@ -3953,12 +3952,14 @@ function EditorialDashboardContent() {
                           className="flex flex-col bg-white border border-gray-200/80 rounded-[24px] p-5 hover:shadow-lg transition-all duration-300 group/card shadow-xs"
                         >
                           {/* Story Cover */}
-                          <div className="relative w-full aspect-[16/9] rounded-2xl overflow-hidden bg-gray-100 mb-4 shadow-xs">
+                          <div className="relative w-full aspect-[3/4] rounded-2xl overflow-hidden bg-gray-100 mb-4 shadow-xs">
                             {story.coverImageUrl ? (
-                              <CoverImage
+                              <Image
                                 src={story.coverImageUrl}
                                 alt={story.title || "Story Cover"}
-                                backdropClassName="group-hover/card:scale-[1.35]"
+                                fill
+                                unoptimized
+                                className="object-cover object-top group-hover/card:scale-[1.03] transition-transform duration-500"
                               />
                             ) : (
                               <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-gray-50 via-gray-100 to-emerald-50/40 p-4 text-center">
@@ -4175,12 +4176,14 @@ function EditorialDashboardContent() {
                         className="flex flex-col bg-white border border-gray-200/80 rounded-[24px] p-5 hover:shadow-lg transition-all duration-300 group/card shadow-xs"
                       >
                         {/* Story Cover */}
-                        <div className="relative w-full aspect-[16/9] rounded-2xl overflow-hidden bg-gray-100 mb-4 shadow-xs">
+                        <div className="relative w-full aspect-[3/4] rounded-2xl overflow-hidden bg-gray-100 mb-4 shadow-xs">
                           {story.coverImageUrl ? (
-                            <CoverImage
+                            <Image
                               src={story.coverImageUrl}
                               alt={story.title || "Story Cover"}
-                              backdropClassName="group-hover/card:scale-[1.35]"
+                              fill
+                              unoptimized
+                              className="object-cover object-top group-hover/card:scale-[1.03] transition-transform duration-500"
                             />
                           ) : (
                             <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-gray-50 via-gray-100 to-purple-50/40 p-4 text-center">
@@ -7947,10 +7950,11 @@ function EditorialDashboardContent() {
                     } else if (selectedStory.coverImageUrl) {
                       return (
                         <div className="relative w-full h-full">
-                          <CoverImage
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
                             src={formatAssetUrl(selectedStory.coverImageUrl)}
                             alt={selectedStory.title}
-                            backdropClassName="opacity-75 brightness-75"
+                            className="w-full h-full object-cover object-center"
                           />
                           {selectedStory.mediaUrl && (
                             <a
@@ -8105,10 +8109,11 @@ function EditorialDashboardContent() {
                             }`}
                             title={`Inspect image #${idx + 1}`}
                           >
-                            <CoverImage
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
                               src={formatAssetUrl(img.src)}
                               alt={img.alt}
-                              backdropClassName="opacity-70 brightness-75 group-hover:scale-[1.35]"
+                              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                             />
                             <div className="absolute inset-0 z-10 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
                               <Maximize2 className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow-md" />

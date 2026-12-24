@@ -32,7 +32,6 @@ import {
   ArrowUpDown,
 } from "lucide-react";
 import Button from "@/components/ui/Button";
-import CoverImage from "@/components/ui/CoverImage";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 
 interface Story {
@@ -773,7 +772,7 @@ function WorksCatalogContent() {
                       className="flex flex-col bg-white border border-gray-200/80 rounded-[24px] p-4 shadow-xs animate-pulse"
                     >
                       {/* Cover Skeleton */}
-                      <div className="relative w-full aspect-[16/10] rounded-[18px] bg-gray-200/80 mb-3.5 flex items-start p-2.5">
+                      <div className="relative w-full aspect-[3/4] rounded-[18px] bg-gray-200/80 mb-3.5 flex items-start p-2.5">
                         <div className="h-5 w-16 bg-gray-300/80 rounded-lg" />
                       </div>
 
@@ -844,11 +843,13 @@ function WorksCatalogContent() {
                           className="flex flex-col bg-white border border-gray-200/90 rounded-[24px] p-4 hover:shadow-lg hover:border-gray-300 transition-all duration-300 group/card cursor-pointer shadow-xs"
                         >
                           {/* Story / Work Cover */}
-                          <div className="relative w-full aspect-[16/10] rounded-[18px] overflow-hidden bg-gray-100 mb-3.5 shadow-xs">
-                            <CoverImage
+                          <div className="relative w-full aspect-[3/4] rounded-[18px] overflow-hidden bg-gray-100 mb-3.5 shadow-xs">
+                            <Image
                               src={imageSource}
                               alt={story.title}
-                              backdropClassName="group-hover/card:scale-[1.35]"
+                              fill
+                              unoptimized
+                              className="object-cover object-top group-hover/card:scale-[1.03] transition-transform duration-500"
                             />
 
                             {/* Category / Type Badge */}

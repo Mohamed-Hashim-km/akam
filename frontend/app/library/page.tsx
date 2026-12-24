@@ -22,7 +22,6 @@ import {
   Loader2,
 } from "lucide-react";
 import Button from "@/components/ui/Button";
-import CoverImage from "@/components/ui/CoverImage";
 import AuthModal from "@/components/AuthModal";
 import { API_BASE_URL, apiFetch } from "@/lib/config";
 
@@ -488,11 +487,13 @@ export default function LibraryPage() {
                   >
                     <div>
                       {/* Media Cover Image & Type Badges */}
-                      <div className="relative w-full aspect-[16/9] rounded-xl overflow-hidden bg-gray-100 mb-4">
-                        <CoverImage
+                      <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-gray-100 mb-4">
+                        <Image
                           src={imageSource}
                           alt={item.title}
-                          backdropClassName="group-hover:scale-[1.35]"
+                          fill
+                          unoptimized
+                          className="object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
                         />
 
                         {/* Video Play Overlay Indicator */}

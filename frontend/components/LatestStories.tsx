@@ -13,7 +13,6 @@ import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 import "swiper/css";
 import "swiper/css/navigation";
 import Button from "./ui/Button";
-import CoverImage from "./ui/CoverImage";
 
 export interface Story {
   id: string;
@@ -225,7 +224,7 @@ export const LatestStories: React.FC<LatestStoriesProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 opacity-60">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="flex flex-col gap-3">
-                  <div className="w-full aspect-square rounded-[22px] bg-gray-100 animate-pulse" />
+                  <div className="w-full aspect-[3/4] rounded-[22px] bg-gray-100 animate-pulse" />
                   <div className="h-3.5 w-1/3 bg-gray-100 rounded-full animate-pulse" />
                   <div className="h-5 w-5/6 bg-gray-100 rounded-md animate-pulse" />
                   <div className="h-3.5 w-3/4 bg-gray-100 rounded-md animate-pulse" />
@@ -295,12 +294,15 @@ export const LatestStories: React.FC<LatestStoriesProps> = ({
                       className="flex flex-col h-full group/card cursor-pointer"
                     >
                       {/* ── Image ── */}
-                      <div className="relative w-full aspect-square rounded-[22px] overflow-hidden bg-gray-100 mb-3 sm:mb-4 shadow-xs">
-                        <CoverImage
+                      <div className="relative w-full aspect-[3/4] rounded-[22px] overflow-hidden bg-gray-100 mb-3 sm:mb-4 shadow-xs">
+                        <Image
                           src={story.imageSrc}
                           alt={story.title}
+                          fill
                           priority={index < 2}
-                          backdropClassName="group-hover/card:scale-[1.35]"
+                          unoptimized
+                          sizes="(max-width: 640px) 85vw, (max-width: 1024px) 40vw, 25vw"
+                          className="object-cover object-top group-hover/card:scale-[1.03] transition-transform duration-500 ease-out"
                         />
 
                         {/* Video play indicator */}

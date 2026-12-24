@@ -33,7 +33,6 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation } from "swiper/modules";
 import type { Swiper as SwiperClass } from "swiper";
 import Button from "@/components/ui/Button";
-import CoverImage from "@/components/ui/CoverImage";
 import AuthModal from "@/components/AuthModal";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 import { useSubscription } from "@/lib/useSubscription";
@@ -1514,11 +1513,13 @@ export default function WorkDetailPage() {
                       href={`/works/${otherStory.slug || otherStory.id}`}
                       className="flex flex-col flex-1 h-full w-full bg-white border border-gray-200 rounded-2xl p-4 hover:shadow-md transition-all duration-300 group/card cursor-pointer shadow-xs"
                     >
-                      <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-gray-100 mb-3 shadow-xs shrink-0">
-                        <CoverImage
+                      <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-gray-100 mb-3 shadow-xs shrink-0">
+                        <Image
                           src={imageSource}
                           alt={otherStory.title}
-                          backdropClassName="group-hover/card:scale-[1.35]"
+                          fill
+                          unoptimized
+                          className="object-cover object-top group-hover/card:scale-[1.03] transition-transform duration-500"
                         />
 
                         <div className="absolute top-2 left-2 z-10">

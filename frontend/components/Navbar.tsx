@@ -6,7 +6,6 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { Search, X, Bell, User, Menu, ChevronRight, CheckCheck, LogOut, Loader2, BookOpen, ArrowRight, Flag, AlertTriangle, CheckCircle2, ShieldAlert, Sparkles, Ban, GraduationCap, XCircle } from "lucide-react";
 import Button from "./ui/Button";
-import CoverImage from "./ui/CoverImage";
 import AuthModal from "./AuthModal";
 import { API_BASE_URL, apiFetch } from "@/lib/config";
 import akamLogo from "@/public/images/akamdigital.png";
@@ -887,10 +886,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                             onClick={() => handleSelectSearchResult(story.slug || story.id)}
                             className="p-3 hover:bg-gray-50 flex items-center gap-3 transition-colors cursor-pointer group"
                           >
-                            <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
-                              <CoverImage
+                            <div className="relative w-9 aspect-[3/4] rounded-lg overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
+                              <Image
                                 src={story.coverImageUrl || "/images/stories/ramachi.jpg"}
                                 alt={story.title}
+                                fill
+                                unoptimized
+                                className="object-cover object-top group-hover:scale-105 transition-transform"
                               />
                             </div>
                             <div className="flex-1 min-w-0">
@@ -1153,10 +1155,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onClick={() => handleSelectSearchResult(story.slug || story.id)}
                           className="p-3 hover:bg-gray-50 flex items-center gap-3 transition-colors cursor-pointer group"
                         >
-                          <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
-                            <CoverImage
+                          <div className="relative w-9 aspect-[3/4] rounded-lg overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
+                            <Image
                               src={story.coverImageUrl || "/images/stories/ramachi.jpg"}
                               alt={story.title}
+                              fill
+                              unoptimized
+                              className="object-cover object-top group-hover:scale-105 transition-transform"
                             />
                           </div>
                           <div className="flex-1 min-w-0">
