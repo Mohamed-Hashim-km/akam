@@ -3691,7 +3691,7 @@ function EditorialDashboardContent() {
                   <span>Reader Reviews (Homepage)</span>
                 </button>
 
-                <button
+                {/* <button
                   onClick={() => handleTabChange("notifications")}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-semibold transition-all cursor-pointer ${
                     activeTab === "notifications" || activeTab === "logs" ? "bg-[#040706] text-white shadow-xs" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
@@ -3699,7 +3699,7 @@ function EditorialDashboardContent() {
                 >
                   <ScrollText className={`w-4 h-4 shrink-0 ${activeTab === "notifications" || activeTab === "logs" ? "text-emerald-400" : "text-gray-400"}`} />
                   <span>Activity Audit Logs</span>
-                </button>
+                </button> */}
               </>
             )}
           </nav>
