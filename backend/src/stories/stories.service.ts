@@ -602,7 +602,7 @@ export class StoriesService {
       [id],
     );
 
-    await this.notificationsService.notifyEditorsOfSubmission(story.title, id);
+    await this.notificationsService.notifyEditorsOfSubmission(story.title, id, authorId);
 
     return { id, status: 'PENDING' };
   }
@@ -824,7 +824,6 @@ export class StoriesService {
       type: 'STORY_DELETED',
       category: 'EDITORIAL',
       message: `Deleted story "${story.title}"`,
-      relatedStoryId: id,
       entityId: id,
       entityType: 'STORY',
     });

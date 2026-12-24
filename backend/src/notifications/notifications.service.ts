@@ -421,15 +421,17 @@ export class NotificationsService {
       `UPDATE notification SET read = true WHERE id = $1 AND "userId" = $2`,
       [id, userId],
     );
-    this.notificationEvents$.next({
-      id,
-      userId,
-      type: 'READ_UPDATE',
-      message: 'Notification marked as read',
-      read: true,
-      createdAt: new Date().toISOString(),
-    });
-    return { success: true };
+    if (count > 0) {
+      this.notificationEvents$.next({
+        id,
+        userId,
+        type: 'READ_UPDATE',
+        message: 'Notification marked as read',
+        read: true,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    return { success: count > 0 };
   }
 
   async markAllAsRead(userId: string): Promise<{ success: boolean }> {
@@ -462,6 +464,7 @@ export class NotificationsService {
     message: string,
     relatedStoryId?: string,
     targetRole?: string,
+    skipAuditLog = false,
   ): Promise<string> {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
@@ -471,27 +474,29 @@ export class NotificationsService {
       [id, userId, type, message, relatedStoryId ?? null, createdAt],
     );
 
-    // Derive category for audit log
-    let category = 'EDITORIAL';
-    if (['STORY_SUBMITTED', 'STORY_APPROVED', 'STORY_REJECTED', 'STORY_APPROVED_EMAGAZINE', 'STORY_PUBLISHED_EMAGAZINE'].includes(type)) {
-      category = 'SUBMISSIONS';
-    } else if (['CONTENT_REPORTED', 'REPORT_RESOLVED', 'REPORT_DISMISSED', 'CONTENT_REMOVED', 'CONTENT_DISPUTED'].includes(type)) {
-      category = 'MODERATION';
-    } else if (['STUDENT_APPLICATION_SUBMITTED', 'STUDENT_APPLICATION_APPROVED', 'STUDENT_APPLICATION_REJECTED'].includes(type)) {
-      category = 'STUDENT_PASS';
-    } else if (['SUBSCRIPTION_GRANTED', 'SUBSCRIPTION_CANCELLED'].includes(type)) {
-      category = 'SUBSCRIPTIONS';
-    }
+    if (!skipAuditLog) {
+      // Derive category for audit log
+      let category = 'EDITORIAL';
+      if (['STORY_SUBMITTED', 'STORY_APPROVED', 'STORY_REJECTED', 'STORY_APPROVED_EMAGAZINE', 'STORY_PUBLISHED_EMAGAZINE'].includes(type)) {
+        category = 'SUBMISSIONS';
+      } else if (['CONTENT_REPORTED', 'REPORT_RESOLVED', 'REPORT_DISMISSED', 'CONTENT_REMOVED', 'CONTENT_DISPUTED'].includes(type)) {
+        category = 'MODERATION';
+      } else if (['STUDENT_APPLICATION_SUBMITTED', 'STUDENT_APPLICATION_APPROVED', 'STUDENT_APPLICATION_REJECTED'].includes(type)) {
+        category = 'STUDENT_PASS';
+      } else if (['SUBSCRIPTION_GRANTED', 'SUBSCRIPTION_CANCELLED'].includes(type)) {
+        category = 'SUBSCRIPTIONS';
+      }
 
-    try {
-      await this.prisma.execute(
-        `INSERT INTO audit_log (id, "userId", "targetUserId", type, category, message, read, "relatedStoryId", "createdAt")
-         VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8::timestamp)
-         ON CONFLICT (id) DO NOTHING`,
-        [id, userId, userId, type, category, message, relatedStoryId ?? null, createdAt],
-      );
-    } catch (e) {
-      this.logger.error('Failed to sync notification to audit_log', e);
+      try {
+        await this.prisma.execute(
+          `INSERT INTO audit_log (id, "userId", "targetUserId", type, category, message, read, "relatedStoryId", "createdAt")
+           VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8::timestamp)
+           ON CONFLICT (id) DO NOTHING`,
+          [id, userId, userId, type, category, message, relatedStoryId ?? null, createdAt],
+        );
+      } catch (e) {
+        this.logger.error('Failed to sync notification to audit_log', e);
+      }
     }
 
     // Push realtime event immediately (< 10ms)
@@ -510,7 +515,7 @@ export class NotificationsService {
   }
 
 
-  async notifyEditorsOfSubmission(storyTitle: string, storyId: string): Promise<void> {
+  async notifyEditorsOfSubmission(storyTitle: string, storyId: string, authorId?: string): Promise<void> {
     const editors = await this.prisma.query<{ id: string }>(
       `SELECT id FROM "user" WHERE role IN ('EDITOR', 'ADMIN')`,
     );
@@ -522,8 +527,20 @@ export class NotificationsService {
         `New story submitted for review: "${storyTitle}"`,
         storyId,
         'EDITOR',
+        true,
       );
     }
+
+    await this.recordEditorialAuditLog({
+      userId: authorId ?? null,
+      targetUserId: authorId ?? null,
+      relatedStoryId: storyId,
+      type: 'STORY_SUBMITTED',
+      category: 'SUBMISSIONS',
+      message: `New story submitted for review: "${storyTitle}"`,
+      entityId: storyId,
+      entityType: 'STORY',
+    });
   }
 
   async notifyEditorsOfReport(targetTitle: string, reason: string, storyId?: string): Promise<void> {

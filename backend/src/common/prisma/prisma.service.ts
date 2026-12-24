@@ -138,6 +138,15 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
           n."relatedStoryId",
           n."createdAt"
         FROM notification n
+        WHERE NOT (
+          n.type::text = 'STORY_SUBMITTED'
+          AND EXISTS (
+            SELECT 1 FROM audit_log a
+            WHERE a.type = 'STORY_SUBMITTED'
+              AND a."relatedStoryId" = n."relatedStoryId"
+              AND a."createdAt" BETWEEN n."createdAt" - interval '1 minute' AND n."createdAt" + interval '1 minute'
+          )
+        )
         ON CONFLICT (id) DO NOTHING;
       `);
 
