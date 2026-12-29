@@ -221,7 +221,7 @@ export const LatestStories: React.FC<LatestStoriesProps> = ({
         {stories.length === 0 ? (
           loading ? (
             /* Skeleton */
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 opacity-60">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 lg1:grid-cols-5 gap-5 opacity-60">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="flex flex-col gap-3">
                   <div className="w-full aspect-[3/4] rounded-[22px] bg-gray-100 animate-pulse" />
@@ -261,14 +261,14 @@ export const LatestStories: React.FC<LatestStoriesProps> = ({
                 setIsBeginning(swiper.isBeginning);
                 setIsEnd(swiper.isEnd);
               }}
-              spaceBetween={24}
-              slidesPerView={1.15}
+              spaceBetween={20}
+              slidesPerView={1.25}
               breakpoints={{
-                480:  { slidesPerView: 1.6,  spaceBetween: 20 },
-                640:  { slidesPerView: 2.2,  spaceBetween: 24 },
-                768:  { slidesPerView: 2.8,  spaceBetween: 24 },
-                1024: { slidesPerView: 4,    spaceBetween: 28 },
-                1280: { slidesPerView: 4,    spaceBetween: 32 },
+                480:  { slidesPerView: 1.8,  spaceBetween: 16 },
+                640:  { slidesPerView: 2.5,  spaceBetween: 20 },
+                768:  { slidesPerView: 3.2,  spaceBetween: 20 },
+                1024: { slidesPerView: 4,    spaceBetween: 22 },
+                1280: { slidesPerView: 5,    spaceBetween: 24 },
               }}
               className="latest-stories-swiper w-full !pb-4 !overflow-visible"
             >

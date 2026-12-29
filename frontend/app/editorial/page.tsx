@@ -637,6 +637,7 @@ function EditorialDashboardContent() {
   const [authorStoryStudioOpen, setAuthorStoryStudioOpen] = useState(false);
   const [storyAuthorTarget, setStoryAuthorTarget] = useState<RosterUser | null>(null);
   const [storyStudioTitle, setStoryStudioTitle] = useState("");
+  const [storyStudioDescription, setStoryStudioDescription] = useState("");
   const [storyStudioCategory, setStoryStudioCategory] = useState("Fiction");
   const [storyStudioContent, setStoryStudioContent] = useState("");
   const [storyStudioCoverFile, setStoryStudioCoverFile] = useState<File | null>(null);
@@ -659,10 +660,15 @@ function EditorialDashboardContent() {
   const [addSubmissionVideoDurationError, setAddSubmissionVideoDurationError] = useState<string | null>(null);
   const [addSubmissionPaintingFile, setAddSubmissionPaintingFile] = useState<File | null>(null);
   const [addSubmissionPaintingPreview, setAddSubmissionPaintingPreview] = useState<string | null>(null);
+  const [addSubmissionPaintingImages, setAddSubmissionPaintingImages] = useState<Array<{ id: string; file?: File; url?: string; previewUrl: string; name: string }>>([]);
+  const [addSubmissionPaintingCoverFile, setAddSubmissionPaintingCoverFile] = useState<File | null>(null);
+  const [addSubmissionPaintingCoverPreview, setAddSubmissionPaintingCoverPreview] = useState<string | null>(null);
   const [savingAddSubmission, setSavingAddSubmission] = useState(false);
   const [addSubmissionError, setAddSubmissionError] = useState<string | null>(null);
   const [addSubmissionSuccess, setAddSubmissionSuccess] = useState<string | null>(null);
   const addSubmissionPaintingRef = React.useRef<HTMLInputElement>(null);
+  const addSubmissionPaintingGalleryRef = React.useRef<HTMLInputElement>(null);
+  const addSubmissionPaintingCoverRef = React.useRef<HTMLInputElement>(null);
 
   const authorCoverInputRef = React.useRef<HTMLInputElement>(null);
   const authorInlineInputRef = React.useRef<HTMLInputElement>(null);
@@ -2311,6 +2317,7 @@ function EditorialDashboardContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: storyStudioTitle.trim(),
+          description: storyStudioDescription.trim() || undefined,
           content: markdownContent,
           category: storyStudioCategory,
           authorId: storyAuthorTarget.id,
@@ -2343,6 +2350,7 @@ function EditorialDashboardContent() {
 
       setAuthorStoryStudioOpen(false);
       setStoryStudioTitle("");
+      setStoryStudioDescription("");
       setStoryStudioContent("");
       setStoryStudioCoverFile(null);
       setStoryStudioCoverPreview(null);
@@ -2432,6 +2440,73 @@ function EditorialDashboardContent() {
     };
   }, [addSubmissionVideoUrl]);
 
+  const resetAddSubmissionPaintingState = () => {
+    setAddSubmissionPaintingImages((prev) => {
+      prev.forEach((item) => {
+        if (item.previewUrl.startsWith("blob:")) URL.revokeObjectURL(item.previewUrl);
+      });
+      return [];
+    });
+    setAddSubmissionPaintingCoverPreview((prev) => {
+      if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setAddSubmissionPaintingCoverFile(null);
+    if (addSubmissionPaintingGalleryRef.current) addSubmissionPaintingGalleryRef.current.value = "";
+    if (addSubmissionPaintingCoverRef.current) addSubmissionPaintingCoverRef.current.value = "";
+  };
+
+  const handleAddSubmissionPaintingImagesSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      const newItems = Array.from(e.target.files).map((file, idx) => {
+        const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ");
+        return {
+          id: `ed_paint_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 7)}`,
+          file,
+          previewUrl: URL.createObjectURL(file),
+          name: cleanName || "",
+        };
+      });
+      setAddSubmissionPaintingImages((prev) => [...prev, ...newItems]);
+      setAddSubmissionError(null);
+      if (addSubmissionPaintingGalleryRef.current) addSubmissionPaintingGalleryRef.current.value = "";
+    }
+  };
+
+  const handleAddSubmissionPaintingNameChange = (id: string, name: string) => {
+    setAddSubmissionPaintingImages((prev) => prev.map((item) => (item.id === id ? { ...item, name } : item)));
+  };
+
+  const handleAddSubmissionRemovePaintingImage = (id: string) => {
+    setAddSubmissionPaintingImages((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target && target.previewUrl.startsWith("blob:")) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+  };
+
+  const handleAddSubmissionMakePaintingCover = (index: number) => {
+    if (index <= 0) return;
+    setAddSubmissionPaintingImages((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(index, 1);
+      copy.unshift(item);
+      return copy;
+    });
+  };
+
+  const handleAddSubmissionPaintingCoverSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      setAddSubmissionPaintingCoverPreview((prev) => {
+        if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(file);
+      });
+      setAddSubmissionPaintingCoverFile(file);
+      if (addSubmissionPaintingCoverRef.current) addSubmissionPaintingCoverRef.current.value = "";
+    }
+  };
+
   const handleAuthorSubmissionSubmit = async (publishDirectly: boolean) => {
     if (!addSubmissionAuthorTarget) return;
 
@@ -2444,8 +2519,8 @@ function EditorialDashboardContent() {
       return;
     }
 
-    if (addSubmissionType === "PAINTING" && !addSubmissionPaintingFile && !addSubmissionPaintingPreview) {
-      setAddSubmissionError("Please upload a visual arts image.");
+    if (addSubmissionType === "PAINTING" && addSubmissionPaintingImages.length === 0) {
+      setAddSubmissionError("Please upload at least one visual arts image.");
       return;
     }
 
@@ -2479,17 +2554,81 @@ function EditorialDashboardContent() {
     setSavingAddSubmission(true);
     setAddSubmissionError(null);
     try {
+      let resolvedPrimaryMediaUrl: string | undefined = undefined;
+      let resolvedCoverImageUrl: string | undefined = undefined;
+      let paintingMarkdownContent = "";
+
+      if (addSubmissionType === "PAINTING") {
+        const uploadedGallery: Array<{ id: string; file?: File; url?: string; previewUrl: string; name: string }> = [];
+        for (let i = 0; i < addSubmissionPaintingImages.length; i++) {
+          const item = addSubmissionPaintingImages[i];
+          if (item.file && (!item.url || item.url.startsWith("blob:"))) {
+            const fd = new FormData();
+            fd.append("file", item.file);
+            const uploadRes = await apiFetch(`${API_BASE_URL}/uploads/image`, {
+              method: "POST",
+              body: fd,
+            });
+            if (!uploadRes.ok) {
+              throw new Error(`Failed to upload artwork image #${i + 1}`);
+            }
+            const uploadData = await uploadRes.json();
+            uploadedGallery.push({ ...item, url: uploadData.url });
+          } else {
+            uploadedGallery.push(item);
+          }
+        }
+        setAddSubmissionPaintingImages(uploadedGallery);
+
+        let dedicatedCoverUrl: string | undefined = undefined;
+        if (addSubmissionPaintingCoverFile) {
+          const fd = new FormData();
+          fd.append("file", addSubmissionPaintingCoverFile);
+          const uploadRes = await apiFetch(`${API_BASE_URL}/uploads/image`, {
+            method: "POST",
+            body: fd,
+          });
+          if (!uploadRes.ok) {
+            throw new Error("Failed to upload dedicated cover image.");
+          }
+          const uploadData = await uploadRes.json();
+          dedicatedCoverUrl = uploadData.url;
+          setAddSubmissionPaintingCoverFile(null);
+          setAddSubmissionPaintingCoverPreview((prev) => {
+            if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+            return uploadData.url;
+          });
+        } else if (addSubmissionPaintingCoverPreview && !addSubmissionPaintingCoverPreview.startsWith("blob:")) {
+          dedicatedCoverUrl = addSubmissionPaintingCoverPreview;
+        }
+
+        resolvedPrimaryMediaUrl = uploadedGallery[0]?.url;
+        resolvedCoverImageUrl = dedicatedCoverUrl || resolvedPrimaryMediaUrl;
+        paintingMarkdownContent = uploadedGallery
+          .map((item, idx) => {
+            const safeName = (item.name || "").replace(/[\[\]\r\n]+/g, " ").trim() || `Artwork ${idx + 1}`;
+            return `![${safeName}](${item.url || item.previewUrl})`;
+          })
+          .join("\n\n");
+      }
+
       const res = await apiFetch(`${API_BASE_URL}/stories`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: addSubmissionTitle.trim(),
           description: addSubmissionDescription.trim(),
-          content: addSubmissionDescription.trim(),
+          content: addSubmissionType === "PAINTING" ? paintingMarkdownContent : addSubmissionDescription.trim(),
           category: addSubmissionType === "STORY" ? (addSubmissionCategory || "General") : undefined,
           authorId: addSubmissionAuthorTarget.id,
           submissionType: addSubmissionType,
-          mediaUrl: addSubmissionType === "VIDEO" ? addSubmissionVideoUrl.trim() : undefined,
+          mediaUrl:
+            addSubmissionType === "VIDEO"
+              ? addSubmissionVideoUrl.trim()
+              : addSubmissionType === "PAINTING"
+              ? resolvedPrimaryMediaUrl
+              : undefined,
+          coverImageUrl: addSubmissionType === "PAINTING" ? resolvedCoverImageUrl : undefined,
           status: publishDirectly ? "APPROVED" : "DRAFT",
         }),
       });
@@ -2501,7 +2640,7 @@ function EditorialDashboardContent() {
 
       const created = await res.json();
 
-      if (addSubmissionPaintingFile) {
+      if (addSubmissionType === "VIDEO" && addSubmissionPaintingFile) {
         const formData = new FormData();
         formData.append("file", addSubmissionPaintingFile);
         await apiFetch(`${API_BASE_URL}/stories/${created.id}/cover`, {
@@ -2529,6 +2668,7 @@ function EditorialDashboardContent() {
       setCheckingAddSubmissionVideoDuration(false);
       setAddSubmissionPaintingFile(null);
       setAddSubmissionPaintingPreview(null);
+      resetAddSubmissionPaintingState();
       setAddSubmissionError(null);
       fetchDashboardData("catalog");
       setTimeout(() => setFeedbackMessage(null), 3500);
@@ -3945,14 +4085,14 @@ function EditorialDashboardContent() {
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 lg1:grid-cols-4 gap-4 sm:gap-5">
                       {filteredPendingStories.map((story) => (
                         <div
                           key={story.id}
-                          className="flex flex-col bg-white border border-gray-200/80 rounded-[24px] p-5 hover:shadow-lg transition-all duration-300 group/card shadow-xs"
+                          className="flex flex-col bg-white border border-gray-200/80 rounded-[20px] p-3.5 hover:shadow-lg transition-all duration-300 group/card shadow-xs min-w-0 overflow-hidden"
                         >
                           {/* Story Cover */}
-                          <div className="relative w-full aspect-[3/4] rounded-2xl overflow-hidden bg-gray-100 mb-4 shadow-xs">
+                          <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-gray-100 mb-3 shadow-xs">
                             {story.coverImageUrl ? (
                               <Image
                                 src={story.coverImageUrl}
@@ -3975,34 +4115,34 @@ function EditorialDashboardContent() {
                                 </span>
                               </div>
                             )}
-                            <div className="absolute top-2.5 left-2.5 z-10 flex gap-1.5 flex-wrap">
-                              <span className="bg-[#E4F953] text-[#040706] font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs">
+                            <div className="absolute top-2 left-2 right-2 z-10 flex items-center gap-1 flex-wrap">
+                              <span className="bg-[#E4F953] text-[#040706] font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center leading-none">
                                 PENDING
                               </span>
                               {story.submissionType === "PAINTING" ? (
-                                <span className="bg-purple-600/95 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs flex items-center gap-1">
-                                  <Palette className="w-3 h-3" /> Visual Arts
+                                <span className="bg-purple-600/95 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center gap-1 leading-none">
+                                  <Palette className="w-3 h-3 shrink-0" /> Visual Arts
                                 </span>
                               ) : story.submissionType === "VIDEO" ? (
-                                <span className="bg-blue-600/95 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs flex items-center gap-1">
-                                  <Video className="w-3 h-3" /> Video
+                                <span className="bg-blue-600/95 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center gap-1 leading-none">
+                                  <Video className="w-3 h-3 shrink-0" /> Video
                                 </span>
                               ) : (
-                                <span className="bg-gray-900/90 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs flex items-center gap-1">
-                                  <FileText className="w-3 h-3" /> Article
+                                <span className="bg-gray-900/90 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center gap-1 leading-none">
+                                  <FileText className="w-3 h-3 shrink-0" /> Article
                                 </span>
                               )}
                               {story.submissionType !== "PAINTING" && story.submissionType !== "VIDEO" && story.category && (
-                                <span className="bg-black/75 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs">
+                                <span className="bg-black/75 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center leading-none">
                                   {story.category}
                                 </span>
                               )}
                             </div>
                           </div>
 
-                          <div className="flex-1 flex flex-col justify-between space-y-4">
-                            <div>
-                              <div className="flex items-center gap-1.5 mb-2">
+                          <div className="flex-1 flex flex-col justify-between space-y-4 min-w-0">
+                            <div className="min-w-0">
+                              <div className="flex items-center flex-wrap gap-1.5 mb-2">
                                 {story.submissionType === "PAINTING" ? (
                                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg">
                                     <Palette className="w-3 h-3" /> Visual Arts
@@ -4023,7 +4163,7 @@ function EditorialDashboardContent() {
                                 )}
                               </div>
 
-                              <h3 className="text-base font-bold text-gray-950 tracking-tight leading-snug line-clamp-2 group-hover/card:text-emerald-700 transition-colors">
+                              <h3 className="text-base font-bold text-gray-950 tracking-tight leading-snug line-clamp-2 break-words group-hover/card:text-emerald-700 transition-colors">
                                 {story.title}
                               </h3>
                               <p className="text-xs text-gray-500 mt-1.5 flex items-center gap-1.5">
@@ -4033,11 +4173,11 @@ function EditorialDashboardContent() {
                             </div>
 
                             {/* Action Bar */}
-                            <div className="pt-3.5 border-t border-gray-100 flex items-center gap-1.5 flex-wrap">
+                            <div className="pt-3 border-t border-gray-100 grid grid-cols-2 gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => setSelectedStory(story)}
-                                className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-white hover:bg-gray-100 border border-gray-300 text-gray-900 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
+                                className="w-full inline-flex items-center justify-center gap-1 py-2 px-2 bg-white hover:bg-gray-100 border border-gray-300 text-gray-900 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
                                 title="Review submission"
                               >
                                 <Eye className="w-3.5 h-3.5 text-gray-600 shrink-0" />
@@ -4046,7 +4186,7 @@ function EditorialDashboardContent() {
                               <button
                                 type="button"
                                 onClick={() => handleReview(story.id, "APPROVED_EMAGAZINE")}
-                                className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
+                                className="w-full inline-flex items-center justify-center gap-1 py-2 px-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
                                 title="Approve for Magazine Collection (stores offline for digital edition)"
                               >
                                 <BookOpen className="w-3.5 h-3.5 text-purple-200 shrink-0" />
@@ -4055,7 +4195,7 @@ function EditorialDashboardContent() {
                               <button
                                 type="button"
                                 onClick={() => handleReview(story.id, "APPROVED")}
-                                className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-gray-950 hover:bg-black text-white text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
+                                className="w-full inline-flex items-center justify-center gap-1 py-2 px-2 bg-gray-950 hover:bg-black text-white text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
                                 title="Approve & Publish to Public Web Catalog"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -4064,7 +4204,7 @@ function EditorialDashboardContent() {
                               <button
                                 type="button"
                                 onClick={() => setRejectingStory(story)}
-                                className="inline-flex items-center justify-center gap-1 py-2 px-2.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
+                                className="w-full inline-flex items-center justify-center gap-1 py-2 px-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
                                 title="Reject submission"
                               >
                                 <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
@@ -4169,14 +4309,14 @@ function EditorialDashboardContent() {
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 lg1:grid-cols-4 gap-4 sm:gap-5">
                     {emagazineStories.map((story) => (
                       <div
                         key={story.id}
-                        className="flex flex-col bg-white border border-gray-200/80 rounded-[24px] p-5 hover:shadow-lg transition-all duration-300 group/card shadow-xs"
+                        className="flex flex-col bg-white border border-gray-200/80 rounded-[20px] p-3.5 hover:shadow-lg transition-all duration-300 group/card shadow-xs min-w-0 overflow-hidden"
                       >
                         {/* Story Cover */}
-                        <div className="relative w-full aspect-[3/4] rounded-2xl overflow-hidden bg-gray-100 mb-4 shadow-xs">
+                        <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-gray-100 mb-3 shadow-xs">
                           {story.coverImageUrl ? (
                             <Image
                               src={story.coverImageUrl}
@@ -4199,9 +4339,9 @@ function EditorialDashboardContent() {
                               </span>
                             </div>
                           )}
-                          <div className="absolute top-2.5 left-2.5 z-10 flex gap-1.5 flex-wrap">
+                          <div className="absolute top-2 left-2 right-2 z-10 flex items-center gap-1 flex-wrap">
                             <span
-                              className={`font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs ${
+                              className={`font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center leading-none ${
                                 story.status === "PUBLISHED_EMAGAZINE"
                                   ? "bg-emerald-600 text-white"
                                   : "bg-[#E4F953] text-[#040706]"
@@ -4212,29 +4352,29 @@ function EditorialDashboardContent() {
                                 : "MAGAZINE PENDING"}
                             </span>
                             {story.submissionType === "PAINTING" ? (
-                              <span className="bg-purple-600/95 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs flex items-center gap-1">
-                                <Palette className="w-3 h-3" /> Visual Arts
+                              <span className="bg-purple-600/95 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center gap-1 leading-none">
+                                <Palette className="w-3 h-3 shrink-0" /> Visual Arts
                               </span>
                             ) : story.submissionType === "VIDEO" ? (
-                              <span className="bg-blue-600/95 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs flex items-center gap-1">
-                                <Video className="w-3 h-3" /> Video
+                              <span className="bg-blue-600/95 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center gap-1 leading-none">
+                                <Video className="w-3 h-3 shrink-0" /> Video
                               </span>
                             ) : (
-                              <span className="bg-gray-900/90 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs flex items-center gap-1">
-                                <FileText className="w-3 h-3" /> Article
+                              <span className="bg-gray-900/90 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center gap-1 leading-none">
+                                <FileText className="w-3 h-3 shrink-0" /> Article
                               </span>
                             )}
                             {story.submissionType !== "PAINTING" && story.submissionType !== "VIDEO" && story.category && (
-                              <span className="bg-black/75 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-xl shadow-xs">
+                              <span className="bg-black/75 backdrop-blur-xs text-white font-bold text-[9px] uppercase tracking-wider px-2 py-1 rounded-lg shadow-xs inline-flex items-center leading-none">
                                 {story.category}
                               </span>
                             )}
                           </div>
                         </div>
 
-                        <div className="flex-1 flex flex-col justify-between space-y-4">
-                          <div>
-                            <div className="flex items-center gap-1.5 mb-2">
+                        <div className="flex-1 flex flex-col justify-between space-y-4 min-w-0">
+                          <div className="min-w-0">
+                            <div className="flex items-center flex-wrap gap-1.5 mb-2">
                               {story.submissionType === "PAINTING" ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg">
                                   <Palette className="w-3 h-3" /> Visual Arts
@@ -4255,7 +4395,7 @@ function EditorialDashboardContent() {
                               )}
                             </div>
 
-                            <h3 className="text-base font-bold text-gray-950 tracking-tight leading-snug line-clamp-2 group-hover/card:text-emerald-700 transition-colors">
+                            <h3 className="text-base font-bold text-gray-950 tracking-tight leading-snug line-clamp-2 break-words group-hover/card:text-emerald-700 transition-colors">
                               {story.title}
                             </h3>
                             <p className="text-xs text-gray-500 mt-1.5 flex items-center gap-1.5">
@@ -4265,11 +4405,11 @@ function EditorialDashboardContent() {
                           </div>
 
                           {/* Action Bar */}
-                          <div className="pt-3.5 border-t border-gray-100 flex items-center gap-1.5 flex-wrap">
+                          <div className="pt-3 border-t border-gray-100 grid grid-cols-2 gap-1.5">
                             <button
                               type="button"
                               onClick={() => setSelectedStory(story)}
-                              className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-white hover:bg-gray-100 border border-gray-300 text-gray-900 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
+                              className="w-full inline-flex items-center justify-center gap-1 py-2 px-2 bg-white hover:bg-gray-100 border border-gray-300 text-gray-900 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
                               title="Preview story"
                             >
                               <Eye className="w-3.5 h-3.5 text-gray-600 shrink-0" />
@@ -4284,7 +4424,7 @@ function EditorialDashboardContent() {
                                     handleReview(story.id, "APPROVED_EMAGAZINE");
                                   }
                                 }}
-                                className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
+                                className="w-full inline-flex items-center justify-center gap-1 py-2 px-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
                                 title="Move back to Magazine Pending"
                               >
                                 <Undo className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -4295,7 +4435,7 @@ function EditorialDashboardContent() {
                                 <button
                                   type="button"
                                   onClick={() => handleReview(story.id, "PENDING")}
-                                  className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
+                                  className="w-full inline-flex items-center justify-center gap-1 py-2 px-2 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
                                   title="Return to Review Queue"
                                 >
                                   <Undo className="w-3.5 h-3.5 text-purple-600 shrink-0" />
@@ -4308,7 +4448,7 @@ function EditorialDashboardContent() {
                                       handleReview(story.id, "PUBLISHED_EMAGAZINE");
                                     }
                                   }}
-                                  className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-[#E4F953] hover:bg-[#d5ea44] text-[#040706] text-xs font-bold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
+                                  className="col-span-2 w-full inline-flex items-center justify-center gap-1 py-2 px-2 bg-[#E4F953] hover:bg-[#d5ea44] text-[#040706] text-xs font-bold rounded-xl transition-all cursor-pointer shadow-2xs active:scale-95"
                                   title="Publish to official Magazine edition"
                                 >
                                   <BookOpen className="w-3.5 h-3.5 text-[#040706] shrink-0" />
@@ -7923,22 +8063,34 @@ function EditorialDashboardContent() {
 
             {/* Content Scroll Container */}
             <div className="flex-1 overflow-y-auto pr-1 sm:pr-2 overscroll-contain space-y-6 min-h-0">
-              {/* Video Player Embed if VIDEO submission */}
-              {selectedStory.submissionType === "VIDEO" && (
-                <div className="w-full max-w-3xl mx-auto mb-6 sm:mb-8 shrink-0 rounded-[20px] sm:rounded-[24px] overflow-hidden shadow-md aspect-video bg-black relative flex items-center justify-center">
-                  {(() => {
-                    const embed = selectedStory.mediaUrl ? getAddSubmissionVideoEmbed(selectedStory.mediaUrl) : null;
-                    if (embed?.type === "direct") {
-                      return (
+              {/* Video Player Embed & Thumbnail Preview if VIDEO submission */}
+              {selectedStory.submissionType === "VIDEO" && (() => {
+                const embed = selectedStory.mediaUrl ? getAddSubmissionVideoEmbed(selectedStory.mediaUrl) : null;
+                const hasPlayer = Boolean(embed?.type === "direct" || embed?.embedUrl);
+                return (
+                  <div className="w-full max-w-3xl mx-auto mb-6 sm:mb-8 shrink-0 space-y-5">
+                    {hasPlayer && selectedStory.coverImageUrl && (
+                      <div className="flex flex-col items-center gap-2">
+                        <div className="relative w-[190px] sm:w-[210px] aspect-[3/4] rounded-[16px] overflow-hidden bg-gray-100 border border-gray-200 shadow-sm">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={formatAssetUrl(selectedStory.coverImageUrl)}
+                            alt={selectedStory.title || "Video Thumbnail Preview"}
+                            className="w-full h-full object-cover object-top"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="w-full rounded-[20px] sm:rounded-[24px] overflow-hidden shadow-md aspect-video bg-black relative flex items-center justify-center">
+                      {embed?.type === "direct" ? (
                         <video
                           src={formatAssetUrl(embed.directUrl)}
                           controls
                           playsInline
                           className="w-full h-full object-contain"
                         />
-                      );
-                    } else if (embed?.embedUrl) {
-                      return (
+                      ) : embed?.embedUrl ? (
                         <iframe
                           src={embed.embedUrl}
                           title="Video Preview"
@@ -7946,9 +8098,7 @@ function EditorialDashboardContent() {
                           allowFullScreen
                           className="w-full h-full border-0"
                         />
-                      );
-                    } else if (selectedStory.coverImageUrl) {
-                      return (
+                      ) : selectedStory.coverImageUrl ? (
                         <div className="relative w-full h-full">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
@@ -7969,22 +8119,21 @@ function EditorialDashboardContent() {
                             </a>
                           )}
                         </div>
-                      );
-                    }
-                    return (
-                      <div className="w-full h-full flex items-center justify-center text-white text-xs p-6">
-                        {selectedStory.mediaUrl ? (
-                          <a href={selectedStory.mediaUrl} target="_blank" rel="noreferrer" className="underline font-semibold hover:text-[#E4F953]">
-                            Open Video Link in New Tab
-                          </a>
-                        ) : (
-                          <span className="text-gray-400">No video source provided</span>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-white text-xs p-6">
+                          {selectedStory.mediaUrl ? (
+                            <a href={selectedStory.mediaUrl} target="_blank" rel="noreferrer" className="underline font-semibold hover:text-[#E4F953]">
+                              Open Video Link in New Tab
+                            </a>
+                          ) : (
+                            <span className="text-gray-400">No video source provided</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Painting Artwork Display */}
               {selectedStory.submissionType === "PAINTING" && (() => {
@@ -8129,46 +8278,30 @@ function EditorialDashboardContent() {
                 );
               })()}
 
-              {/* Article Cover Image */}
+              {/* Article Cover Image Preview */}
               {selectedStory.submissionType !== "VIDEO" && selectedStory.submissionType !== "PAINTING" && (selectedStory.coverImageUrl || selectedStory.mediaUrl) && (
                 <div className="flex justify-center mb-6 sm:mb-8 shrink-0">
-                  <div
-                    onClick={() =>
-                      setLightboxState({
-                        isOpen: true,
-                        images: [
-                          {
-                            src: selectedStory.coverImageUrl || selectedStory.mediaUrl || "",
-                            alt: selectedStory.title || "Cover Preview",
-                            title: selectedStory.title,
-                          },
-                        ],
-                        initialIndex: 0,
-                        title: selectedStory.title,
-                        subtitle: `By ${selectedStory.authorName || selectedStory.authorEmail || "Author"}`,
-                        badgeLabel: selectedStory.category || "Article",
-                      })
-                    }
-                    className="relative inline-flex items-center justify-center max-w-full rounded-[18px] sm:rounded-[22px] overflow-hidden bg-gray-100 border border-gray-200/80 shadow-md group cursor-zoom-in hover:border-gray-400 transition-all"
-                  >
+                  <div className="relative w-[190px] sm:w-[210px] aspect-[3/4] rounded-[16px] overflow-hidden bg-gray-100 border border-gray-200 shadow-sm">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={formatAssetUrl(selectedStory.coverImageUrl || selectedStory.mediaUrl || "")}
                       alt={selectedStory.title || "Cover Preview"}
-                      className="block w-auto max-w-full h-auto max-h-[440px] object-contain"
+                      className="w-full h-full object-cover object-top"
                     />
-                    <div className="absolute inset-0 z-10 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-                      <div className="bg-black/75 text-white text-xs px-2.5 py-1 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 shadow-md">
-                        <Maximize2 className="w-3.5 h-3.5 text-[#E4F953]" /> Expand
-                      </div>
-                    </div>
                   </div>
                 </div>
               )}
 
               {/* Content Parser */}
               <div className="mb-4 flex-1 max-w-3xl mx-auto w-full">
-                {renderStoryContent(selectedStory.content)}
+                {(() => {
+                  const contentToRender =
+                    selectedStory.submissionType === "PAINTING" && selectedStory.content
+                      ? selectedStory.content.replace(/!\[(.*?)\]\((.*?)\)/g, "").trim()
+                      : selectedStory.content;
+                  if (!contentToRender && selectedStory.submissionType === "PAINTING") return null;
+                  return renderStoryContent(contentToRender);
+                })()}
               </div>
             </div>
 
@@ -10142,6 +10275,9 @@ function EditorialDashboardContent() {
                       setAddSubmissionVideoDurationSeconds(null);
                       setAddSubmissionVideoDurationError(null);
                       setCheckingAddSubmissionVideoDuration(false);
+                      setAddSubmissionPaintingFile(null);
+                      setAddSubmissionPaintingPreview(null);
+                      resetAddSubmissionPaintingState();
                       setAddSubmissionError(null);
                       setAddSubmissionModalOpen(true);
                     }}
@@ -10594,6 +10730,22 @@ function EditorialDashboardContent() {
               </div>
             </div>
 
+            {/* Description */}
+            <div>
+              <label htmlFor="story-studio-description" className="block text-xs font-bold text-gray-900 uppercase tracking-wider mb-1.5">
+                Description{" "}
+                <span className="text-[10px] font-medium text-gray-400 lowercase">(optional)</span>
+              </label>
+              <textarea
+                id="story-studio-description"
+                rows={2}
+                placeholder="Enter a brief summary or excerpt of the article (optional)..."
+                value={storyStudioDescription}
+                onChange={(e) => setStoryStudioDescription(e.target.value)}
+                className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-900 placeholder:text-gray-400 outline-none focus:border-black shadow-xs resize-none"
+              />
+            </div>
+
             {/* Editor Toolbar & Canvas */}
             <div className="space-y-3">
               <div className="flex items-center gap-2 mb-3">
@@ -10883,7 +11035,10 @@ function EditorialDashboardContent() {
 
               {storyStudioActiveTab === "preview" && (
                 <div className="bg-gray-50 p-6 rounded-[24px] border border-gray-200 text-gray-900 leading-relaxed font-poppins animate-in fade-in">
-                  <h2 className="text-2xl font-bold mb-4 text-gray-950">{storyStudioTitle || "Untitled"}</h2>
+                  <h2 className="text-2xl font-bold mb-2 text-gray-950">{storyStudioTitle || "Untitled"}</h2>
+                  {storyStudioDescription.trim() && (
+                    <p className="text-sm text-gray-600 italic leading-relaxed mb-4">{storyStudioDescription.trim()}</p>
+                  )}
                   <div className="prose max-w-none text-base">
                     {renderStoryContent(convertHtmlToMarkdown(authorEditorRef.current ? authorEditorRef.current.innerHTML : storyStudioContent))}
                   </div>
@@ -11007,7 +11162,7 @@ function EditorialDashboardContent() {
       {/* Author Painting / Video Submission Modal */}
       {addSubmissionModalOpen && addSubmissionAuthorTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-xs animate-in fade-in font-poppins">
-          <div className="relative w-full max-w-2xl bg-white rounded-[32px] p-5 sm:p-8 shadow-2xl max-h-[92vh] overflow-y-auto flex flex-col space-y-5">
+          <div className={`relative w-full ${addSubmissionType === "PAINTING" ? "max-w-3xl" : "max-w-2xl"} bg-white rounded-[32px] p-5 sm:p-8 shadow-2xl max-h-[92vh] overflow-y-auto flex flex-col space-y-5`}>
             {/* Header */}
             <div className="flex items-center justify-between pb-4 border-b border-gray-100">
               <div className="flex items-center gap-3">
@@ -11126,6 +11281,7 @@ function EditorialDashboardContent() {
                       setAddSubmissionModalOpen(false);
                       setStoryAuthorTarget(addSubmissionAuthorTarget);
                       setStoryStudioTitle("");
+                      setStoryStudioDescription("");
                       setStoryStudioContent("");
                       setStoryStudioCoverFile(null);
                       setStoryStudioCoverPreview(null);
@@ -11181,60 +11337,299 @@ function EditorialDashboardContent() {
 
 
 
-              {/* PAINTING Type Specifics */}
+              {/* PAINTING Type Specifics: Multi-Image Gallery & Optional Dedicated Cover */}
               {addSubmissionType === "PAINTING" && (
-                <div>
-                  <label className="block text-xs font-bold text-gray-900 mb-1.5 uppercase tracking-wider">
-                    Visual Arts Image <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="file"
-                    ref={addSubmissionPaintingRef}
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files[0]) {
-                        const file = e.target.files[0];
-                        setAddSubmissionPaintingFile(file);
-                        setAddSubmissionPaintingPreview(URL.createObjectURL(file));
-                      }
-                    }}
-                  />
-                  <div
-                    onClick={() => addSubmissionPaintingRef.current?.click()}
-                    className="relative border-2 border-dashed border-gray-200 hover:border-gray-400 rounded-2xl p-4 bg-gray-50/50 flex flex-col items-center justify-center text-center cursor-pointer min-h-[160px] transition-all group"
-                  >
-                    {addSubmissionPaintingPreview ? (
-                      <div className="relative w-full max-w-sm h-48 rounded-xl overflow-hidden shadow-xs border border-gray-200 bg-gray-100 flex items-center justify-center">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={addSubmissionPaintingPreview}
-                          alt="Artwork Preview"
-                          className="w-full h-full object-contain"
-                        />
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAddSubmissionPaintingFile(null);
-                            setAddSubmissionPaintingPreview(null);
-                          }}
-                          className="absolute top-2 right-2 text-xs py-1 px-2.5 rounded-lg shadow-md bg-white/90 hover:bg-white text-rose-600 font-semibold cursor-pointer border border-gray-200"
-                        >
-                          Remove
-                        </button>
+                <div className="space-y-4">
+                  {/* 1. Gallery Artworks & Images */}
+                  <div className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-3 border-b border-gray-100">
+                      <div className="min-w-0">
+                        <label className="block text-xs font-bold text-gray-900 uppercase tracking-wider">
+                          Visual Arts Artworks & Images <span className="text-rose-500">*</span>
+                        </label>
+                        <p className="text-[11px] text-gray-500 mt-0.5">
+                          Add one or multiple artworks. Image #1 is used as the default cover unless you upload a dedicated cover below.
+                        </p>
+                      </div>
+                      {addSubmissionPaintingImages.length > 0 && (
+                        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                          <span className="inline-flex items-center whitespace-nowrap text-[11px] font-bold px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-full">
+                            {addSubmissionPaintingImages.length}&nbsp;{addSubmissionPaintingImages.length === 1 ? "Image" : "Images"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => addSubmissionPaintingGalleryRef.current?.click()}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-gray-300 bg-white hover:bg-gray-50 text-[11px] font-semibold text-gray-800 shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+                          >
+                            <Plus className="w-3.5 h-3.5 text-purple-600" />
+                            <span>Add More</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <input
+                      ref={addSubmissionPaintingGalleryRef}
+                      type="file"
+                      multiple
+                      accept="image/*"
+                      onChange={handleAddSubmissionPaintingImagesSelect}
+                      className="hidden"
+                    />
+
+                    {addSubmissionPaintingImages.length === 0 ? (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => addSubmissionPaintingGalleryRef.current?.click()}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            addSubmissionPaintingGalleryRef.current?.click();
+                          }
+                        }}
+                        className="relative border-2 border-dashed border-gray-200 hover:border-purple-300 transition-all rounded-2xl bg-purple-50/20 flex flex-col items-center justify-center text-center cursor-pointer py-10 px-4 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600 mb-2.5 group-hover:scale-105 transition-transform">
+                          <Palette className="w-6 h-6" />
+                        </div>
+                        <p className="text-xs font-bold text-gray-900">Upload Visual Artworks</p>
+                        <p className="text-[11px] text-gray-500 max-w-xs mt-1 mb-2.5">
+                          Select one or multiple paintings, photographs, or digital artworks.
+                        </p>
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-purple-600 text-white text-xs font-semibold shadow-xs group-hover:bg-purple-700 transition-colors">
+                          <Upload className="w-3.5 h-3.5" /> Choose Images (Multiple Allowed)
+                        </span>
+                        <p className="text-[10px] text-gray-400 mt-2.5">PNG, JPG, or WebP — up to 20MB each</p>
                       </div>
                     ) : (
-                      <div className="flex flex-col items-center gap-2 py-4">
-                        <div className="w-12 h-12 rounded-2xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600 group-hover:scale-105 transition-transform">
-                          <Upload className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-bold text-gray-900">Click to upload visual arts artwork</p>
-                          <p className="text-[11px] text-gray-400 mt-0.5">PNG, JPG, or WEBP up to 25MB</p>
-                        </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                        {addSubmissionPaintingImages.map((item, idx) => {
+                          const isFirst = idx === 0;
+                          return (
+                            <div
+                              key={item.id}
+                              className={`group relative rounded-2xl border overflow-hidden bg-white flex flex-col transition-all ${
+                                isFirst ? "border-purple-400 ring-2 ring-purple-100 shadow-sm" : "border-gray-200 hover:border-gray-300 shadow-xs"
+                              }`}
+                            >
+                              <div className="relative aspect-[4/3] w-full bg-gray-900 overflow-hidden">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={item.previewUrl}
+                                  alt={item.name || `Artwork #${idx + 1}`}
+                                  className="w-full h-full object-cover object-center"
+                                />
+                                <div className="absolute top-2 left-2 z-10">
+                                  <span
+                                    className={`text-[9px] font-bold px-2 py-0.5 rounded-md shadow-xs ${
+                                      isFirst
+                                        ? "bg-purple-600 text-white inline-flex items-center gap-1"
+                                        : "bg-black/70 backdrop-blur-xs text-white"
+                                    }`}
+                                  >
+                                    {isFirst ? (
+                                      <>
+                                        <Star className="w-2.5 h-2.5 fill-current" />
+                                        #1 Cover (Default)
+                                      </>
+                                    ) : (
+                                      `#${idx + 1}`
+                                    )}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddSubmissionRemovePaintingImage(item.id)}
+                                  aria-label={`Remove artwork image #${idx + 1}`}
+                                  className="absolute top-2 right-2 z-10 p-1.5 bg-black/60 hover:bg-rose-600 text-white rounded-lg shadow-md backdrop-blur-xs transition-all cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              <div className="p-2.5 bg-white flex-1 flex flex-col justify-between gap-2">
+                                <div>
+                                  <label className="text-[9px] font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 mb-1">
+                                    <Edit3 className="w-2.5 h-2.5 text-purple-600" />
+                                    Artwork Name
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={item.name}
+                                    onChange={(e) => handleAddSubmissionPaintingNameChange(item.id, e.target.value)}
+                                    placeholder={`Artwork #${idx + 1}`}
+                                    className="w-full text-[11px] font-semibold text-gray-900 bg-gray-50 focus:bg-white border border-gray-200 focus:border-purple-500 rounded-lg px-2 py-1 outline-none transition-all placeholder:text-gray-400 placeholder:font-normal"
+                                  />
+                                </div>
+                                <div className="pt-1.5 border-t border-gray-100 flex items-center justify-between">
+                                  {isFirst ? (
+                                    <span className="text-[10px] font-bold text-purple-700 inline-flex items-center gap-1">
+                                      <CheckCircle2 className="w-3 h-3 text-purple-600" /> Default Cover
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <span className="text-[10px] text-gray-400">Slide #{idx + 1}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAddSubmissionMakePaintingCover(idx)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[10px] font-bold transition-all cursor-pointer"
+                                      >
+                                        <Star className="w-2.5 h-2.5 text-purple-600" />
+                                        Set as Cover
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+
+                        <button
+                          type="button"
+                          onClick={() => addSubmissionPaintingGalleryRef.current?.click()}
+                          className="border-2 border-dashed border-gray-200 hover:border-purple-300 rounded-2xl min-h-[180px] flex flex-col items-center justify-center text-center cursor-pointer p-4 bg-gray-50/50 hover:bg-purple-50/30 transition-all group"
+                        >
+                          <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
+                            <Plus className="w-4 h-4" />
+                          </div>
+                          <span className="text-xs font-bold text-gray-700 group-hover:text-purple-700">Add More Images</span>
+                          <span className="text-[10px] text-gray-400 mt-0.5">Select files</span>
+                        </button>
                       </div>
                     )}
+                  </div>
+
+                  {/* 2. Optional Dedicated Cover Image */}
+                  <div className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-2">
+                      <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                          Dedicated Cover Image
+                        </label>
+                        <span className="text-[10px] font-medium text-gray-500 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-md">
+                          Optional
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full self-start sm:self-auto">
+                        Ratio 3:4 Portrait · 900 × 1200 px
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-gray-500 mb-3">
+                      Leave empty to automatically use <strong className="text-gray-700">Image #1</strong> from the gallery above as the card cover.
+                    </p>
+
+                    <input
+                      ref={addSubmissionPaintingCoverRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAddSubmissionPaintingCoverSelect}
+                      className="hidden"
+                    />
+
+                    {(() => {
+                      const cardPreviewSrc = addSubmissionPaintingCoverPreview || addSubmissionPaintingImages[0]?.previewUrl || null;
+                      return (
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+                          <div className="flex-1 min-w-0">
+                            {addSubmissionPaintingCoverPreview ? (
+                              <div className="p-3.5 rounded-2xl border border-purple-200 bg-purple-50/30 flex items-center gap-3.5">
+                                <div className="w-16 h-20 rounded-xl overflow-hidden border border-purple-200 bg-gray-100 shrink-0">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={addSubmissionPaintingCoverPreview}
+                                    alt="Custom Cover Preview"
+                                    className="w-full h-full object-cover object-top"
+                                  />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-100 px-2 py-0.5 rounded-md mb-1">
+                                    <CheckCircle2 className="w-3 h-3" /> Custom Cover Active
+                                  </span>
+                                  <p className="text-[11px] text-gray-600">
+                                    Overrides Image #1 on cards and homepage feeds.
+                                  </p>
+                                  <div className="flex items-center gap-2 mt-2 flex-wrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => addSubmissionPaintingCoverRef.current?.click()}
+                                      className="px-3 py-1 rounded-full border border-gray-300 bg-white hover:bg-gray-50 text-[11px] font-semibold text-gray-800 cursor-pointer"
+                                    >
+                                      Change
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setAddSubmissionPaintingCoverPreview((prev) => {
+                                          if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+                                          return null;
+                                        });
+                                        setAddSubmissionPaintingCoverFile(null);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3 h-3" /> Remove
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => addSubmissionPaintingCoverRef.current?.click()}
+                                className="w-full border-2 border-dashed border-gray-200 hover:border-gray-400 rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-gray-50/70 transition-all text-left"
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <div className="w-9 h-9 rounded-xl bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
+                                    <ImageIcon className="w-4 h-4 text-gray-500" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold text-gray-800">Upload custom cover image (optional)</p>
+                                    <p className="text-[11px] text-gray-400 truncate">
+                                      {addSubmissionPaintingImages[0]?.name
+                                        ? `Currently using: ${addSubmissionPaintingImages[0].name}`
+                                        : "Defaults to gallery Image #1"}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-gray-300 bg-white text-[11px] font-semibold text-gray-800 shrink-0">
+                                  <Upload className="w-3 h-3" /> Select
+                                </span>
+                              </button>
+                            )}
+                          </div>
+
+                          {cardPreviewSrc && (
+                            <div className="flex flex-col items-center shrink-0">
+                              <span className="text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+                                {addSubmissionPaintingCoverPreview ? "Card Preview (3:4)" : "Card Preview (#1)"}
+                              </span>
+                              <div className="w-[120px] bg-white border border-gray-200 rounded-[16px] p-2 shadow-xs text-left">
+                                <div className="relative w-full aspect-[3/4] rounded-[10px] overflow-hidden bg-gray-100 mb-1.5">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={cardPreviewSrc}
+                                    alt="Website card preview"
+                                    className="w-full h-full object-cover object-top"
+                                  />
+                                  <span className="absolute top-1.5 left-1.5 bg-[#E4F953] text-[#040706] font-bold text-[7px] uppercase tracking-wider px-1.5 py-0.5 rounded-sm shadow-xs">
+                                    VISUAL ARTS
+                                  </span>
+                                </div>
+                                <p className="text-[10px] font-bold text-gray-950 line-clamp-1">
+                                  {addSubmissionTitle.trim() || "Artwork title"}
+                                </p>
+                                <p className="text-[9px] text-gray-600 truncate">
+                                  By {addSubmissionAuthorTarget.name || addSubmissionAuthorTarget.email}
+                                </p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               )}

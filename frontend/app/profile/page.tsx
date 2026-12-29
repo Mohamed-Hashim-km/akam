@@ -1326,22 +1326,34 @@ export default function ProfilePage() {
               </button>
             </div>
 
-            {/* Video Player Embed if VIDEO submission */}
-            {previewStory.submissionType === "VIDEO" && (
-              <div className="w-full max-w-3xl mx-auto mb-8 shrink-0 rounded-[24px] overflow-hidden shadow-md aspect-video bg-black relative flex items-center justify-center">
-                {(() => {
-                  const embed = previewStory.mediaUrl ? getAddSubmissionVideoEmbed(previewStory.mediaUrl) : null;
-                  if (embed?.type === "direct") {
-                    return (
+            {/* Video Player Embed & Thumbnail Preview if VIDEO submission */}
+            {previewStory.submissionType === "VIDEO" && (() => {
+              const embed = previewStory.mediaUrl ? getAddSubmissionVideoEmbed(previewStory.mediaUrl) : null;
+              const hasPlayer = Boolean(embed?.type === "direct" || embed?.embedUrl);
+              return (
+                <div className="w-full max-w-3xl mx-auto mb-8 shrink-0 space-y-5">
+                  {hasPlayer && previewStory.coverImageUrl && (
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="relative w-[190px] sm:w-[210px] aspect-[3/4] rounded-[16px] overflow-hidden bg-gray-100 border border-gray-200 shadow-sm">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={formatAssetUrl(previewStory.coverImageUrl)}
+                          alt={previewStory.title || "Video Thumbnail Preview"}
+                          className="w-full h-full object-cover object-top"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="w-full rounded-[24px] overflow-hidden shadow-md aspect-video bg-black relative flex items-center justify-center">
+                    {embed?.type === "direct" ? (
                       <video
                         src={formatAssetUrl(embed.directUrl)}
                         controls
                         playsInline
                         className="w-full h-full object-contain"
                       />
-                    );
-                  } else if (embed?.embedUrl) {
-                    return (
+                    ) : embed?.embedUrl ? (
                       <iframe
                         src={embed.embedUrl}
                         title="Video Preview"
@@ -1349,9 +1361,7 @@ export default function ProfilePage() {
                         allowFullScreen
                         className="w-full h-full border-0"
                       />
-                    );
-                  } else if (previewStory.coverImageUrl) {
-                    return (
+                    ) : previewStory.coverImageUrl ? (
                       <div className="relative w-full h-full">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
@@ -1372,27 +1382,26 @@ export default function ProfilePage() {
                           </a>
                         )}
                       </div>
-                    );
-                  }
-                  return (
-                    <div className="w-full h-full flex items-center justify-center text-white text-xs p-6">
-                      {previewStory.mediaUrl ? (
-                        <a
-                          href={previewStory.mediaUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="underline font-semibold hover:text-[#E4F953]"
-                        >
-                          Open Video Link in New Tab
-                        </a>
-                      ) : (
-                        <span className="text-gray-400">No video source provided</span>
-                      )}
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-white text-xs p-6">
+                        {previewStory.mediaUrl ? (
+                          <a
+                            href={previewStory.mediaUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline font-semibold hover:text-[#E4F953]"
+                          >
+                            Open Video Link in New Tab
+                          </a>
+                        ) : (
+                          <span className="text-gray-400">No video source provided</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Visual Arts Display */}
             {previewStory.submissionType === "PAINTING" && (() => {
@@ -1454,15 +1463,15 @@ export default function ProfilePage() {
               );
             })()}
 
-            {/* Article Cover Image */}
+            {/* Article Cover Image Preview */}
             {previewStory.submissionType !== "VIDEO" && previewStory.submissionType !== "PAINTING" && (previewStory.coverImageUrl || previewStory.mediaUrl) && (
               <div className="flex justify-center mb-8 shrink-0">
-                <div className="relative inline-flex items-center justify-center max-w-full rounded-[22px] overflow-hidden bg-gray-100 border border-gray-200/80 shadow-md">
+                <div className="relative w-[190px] sm:w-[210px] aspect-[3/4] rounded-[16px] overflow-hidden bg-gray-100 border border-gray-200 shadow-sm">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={formatAssetUrl(previewStory.coverImageUrl || previewStory.mediaUrl || "")}
                     alt={previewStory.title || "Cover Preview"}
-                    className="block w-auto max-w-full h-auto max-h-[440px] object-contain"
+                    className="w-full h-full object-cover object-top"
                   />
                 </div>
               </div>

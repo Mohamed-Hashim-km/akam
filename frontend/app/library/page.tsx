@@ -465,7 +465,7 @@ export default function LibraryPage() {
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
               {stories.map((item) => {
                 const targetSlugOrId = item.slug || item.storyId || item.id;
                 const percent = item.progressPercent || 0;
@@ -483,11 +483,11 @@ export default function LibraryPage() {
                 return (
                   <div
                     key={item.id || item.storyId}
-                    className="bg-white border border-gray-200 rounded-2xl p-5 flex flex-col justify-between hover:border-gray-400 transition-all duration-200 group shadow-2xs hover:shadow-xs"
+                    className="bg-white border border-gray-200 rounded-[20px] p-2.5 sm:p-3 flex flex-col justify-between hover:border-gray-400 transition-all duration-200 group shadow-2xs hover:shadow-xs min-w-0 overflow-hidden"
                   >
-                    <div>
+                    <div className="min-w-0">
                       {/* Media Cover Image & Type Badges */}
-                      <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-gray-100 mb-4">
+                      <div className="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-gray-100 mb-2.5">
                         <Image
                           src={imageSource}
                           alt={item.title}
@@ -506,39 +506,32 @@ export default function LibraryPage() {
                         )}
 
                         {/* Badges: Category */}
-                        <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5 flex-wrap">
-                          {/* Video & Painting type labels commented out
-                          {isPainting && (
-                            <span className="bg-purple-700 text-white font-bold text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-lg flex items-center gap-1 shadow-xs">
-                              <Palette className="w-2.5 h-2.5" />
-                              Painting
-                            </span>
-                          )}
-                          {isVideo && (
-                            <span className="bg-rose-600 text-white font-bold text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-lg flex items-center gap-1 shadow-xs">
-                              <Video className="w-2.5 h-2.5" />
-                              Video
-                            </span>
-                          )}
-                          */}
-
+                        <div
+                          className={`absolute top-2 left-2 z-10 flex items-center gap-1 min-w-0 ${
+                            activeTab === "bookmarked" ? "right-10 sm:right-11" : "right-2"
+                          }`}
+                        >
                           {/* Category badge shows for all cards */}
-                          <span className="bg-[#E4F953] text-[#040706] font-bold text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-lg flex items-center gap-1 shadow-xs">
-                            <BookOpen className="w-2.5 h-2.5" />
-                            {(isPainting ? "Visual Arts" : isVideo ? "Video" : (item.category || "Article")).toUpperCase()}
+                          <span className="bg-[#E4F953] text-[#040706] font-bold text-[8px] sm:text-[9px] uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-lg inline-flex items-center gap-1 shadow-xs max-w-full min-w-0">
+                            <BookOpen className="w-2.5 h-2.5 shrink-0" />
+                            <span className="truncate">
+                              {(isPainting ? "Visual Arts" : isVideo ? "Video" : (item.category || "Article")).toUpperCase()}
+                            </span>
                           </span>
                         </div>
 
                         {/* Remove Bookmark Action */}
                         {activeTab === "bookmarked" && (
                           <button
+                            type="button"
                             onClick={(e) =>
                               handleRemoveBookmark(item.storyId || item.id, e)
                             }
                             title="Remove bookmark"
-                            className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-white/90 flex items-center justify-center text-rose-600 hover:bg-rose-50 transition-all cursor-pointer shadow-xs"
+                            aria-label="Remove bookmark"
+                            className="absolute top-2 right-2 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/95 flex items-center justify-center text-rose-600 hover:bg-rose-50 transition-all cursor-pointer shadow-xs shrink-0"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
                         )}
                       </div>
@@ -581,15 +574,15 @@ export default function LibraryPage() {
                         )}
 
                       {/* Work Title & Creator */}
-                      <h3 className="text-base font-bold text-gray-950 leading-snug line-clamp-2 mb-2 group-hover:text-gray-700 transition-colors">
+                      <h3 className="text-sm sm:text-base font-bold text-gray-950 leading-snug line-clamp-2 mb-1.5 sm:mb-2 group-hover:text-gray-700 transition-colors break-words">
                         {item.title}
                       </h3>
 
-                      <p className="text-xs text-gray-500 flex items-center gap-1.5 mb-4">
+                      <p className="text-[11px] sm:text-xs text-gray-500 flex items-center gap-1.5 mb-3 min-w-0">
                         {isPainting ? (
-                          <Palette className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                          <Palette className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-purple-600 shrink-0" />
                         ) : (
-                          <User className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                          <User className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-400 shrink-0" />
                         )}
                         <span className="truncate">
                           By {item.authorName || item.authorEmail || "Unknown Creator"}
@@ -598,8 +591,8 @@ export default function LibraryPage() {
                     </div>
 
                     {/* Date & Action CTA */}
-                    <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
-                      <span className="text-[11px] text-gray-400">
+                    <div className="pt-2.5 border-t border-gray-100 flex flex-col gap-2 min-w-0">
+                      <span className="text-[10px] sm:text-[11px] text-gray-400 truncate">
                         {item.savedAt
                           ? `Saved ${new Date(item.savedAt).toLocaleDateString()}`
                           : item.likedAt
@@ -607,29 +600,40 @@ export default function LibraryPage() {
                           : "AKAM Digital"}
                       </span>
 
-                      <Link href={`/works/${targetSlugOrId}`}>
+                      <Link href={`/works/${targetSlugOrId}`} className="w-full block">
                         <Button
                           variant="primary"
                           size="sm"
                           icon={
                             isPainting ? (
-                              <Eye className="w-3.5 h-3.5" />
+                              <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                             ) : isVideo ? (
-                              <Play className="w-3.5 h-3.5 fill-current" />
+                              <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
                             ) : (
-                              <ArrowRight className="w-3.5 h-3.5" />
+                              <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                             )
                           }
                           iconPosition="right"
-                          className="text-xs font-semibold py-1.5 px-3.5 shadow-xs cursor-pointer rounded-full"
+                          className="w-full justify-center text-[11px] sm:text-xs font-semibold py-1.5 px-2.5 sm:px-3.5 shadow-xs cursor-pointer rounded-full whitespace-nowrap"
                         >
-                          {isPainting
-                            ? "View Visual Arts"
-                            : isVideo
-                            ? "Watch Video"
-                            : activeTab === "inProgress"
-                            ? "Continue"
-                            : "Read Work"}
+                          {isPainting ? (
+                            <>
+                              <span className="sm:hidden">View Art</span>
+                              <span className="hidden sm:inline">View Visual Arts</span>
+                            </>
+                          ) : isVideo ? (
+                            <>
+                              <span className="sm:hidden">Watch</span>
+                              <span className="hidden sm:inline">Watch Video</span>
+                            </>
+                          ) : activeTab === "inProgress" ? (
+                            "Continue"
+                          ) : (
+                            <>
+                              <span className="sm:hidden">Read</span>
+                              <span className="hidden sm:inline">Read Work</span>
+                            </>
+                          )}
                         </Button>
                       </Link>
                     </div>

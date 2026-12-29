@@ -765,14 +765,14 @@ function WorksCatalogContent() {
 
               {/* Stories/Works Grid */}
               {loading ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div className="grid grid-cols-2 md:grid-cols-3 lg1:grid-cols-4 gap-4 sm:gap-5">
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
                     <div
                       key={i}
-                      className="flex flex-col bg-white border border-gray-200/80 rounded-[24px] p-4 shadow-xs animate-pulse"
+                      className="flex flex-col bg-white border border-gray-200/80 rounded-[20px] p-3 shadow-xs animate-pulse"
                     >
                       {/* Cover Skeleton */}
-                      <div className="relative w-full aspect-[3/4] rounded-[18px] bg-gray-200/80 mb-3.5 flex items-start p-2.5">
+                      <div className="relative w-full aspect-[3/4] rounded-[14px] bg-gray-200/80 mb-2.5 flex items-start p-2">
                         <div className="h-5 w-16 bg-gray-300/80 rounded-lg" />
                       </div>
 
@@ -810,7 +810,7 @@ function WorksCatalogContent() {
                 </div>
               ) : (
                 <div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg1:grid-cols-4 gap-4 sm:gap-5">
                     {stories.map((story) => {
                       const isVideo =
                         story.submissionType?.toUpperCase() === "VIDEO" ||
@@ -840,10 +840,10 @@ function WorksCatalogContent() {
                         <Link
                           key={story.id}
                           href={`/works/${story.slug || story.id}`}
-                          className="flex flex-col bg-white border border-gray-200/90 rounded-[24px] p-4 hover:shadow-lg hover:border-gray-300 transition-all duration-300 group/card cursor-pointer shadow-xs"
+                          className="flex flex-col bg-white border border-gray-200/90 rounded-[20px] p-3 hover:shadow-lg hover:border-gray-300 transition-all duration-300 group/card cursor-pointer shadow-xs"
                         >
                           {/* Story / Work Cover */}
-                          <div className="relative w-full aspect-[3/4] rounded-[18px] overflow-hidden bg-gray-100 mb-3.5 shadow-xs">
+                          <div className="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-gray-100 mb-2.5 shadow-xs">
                             <Image
                               src={imageSource}
                               alt={story.title}

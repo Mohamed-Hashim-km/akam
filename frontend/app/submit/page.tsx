@@ -384,9 +384,12 @@ export default function SubmitWorkPage() {
             if (s.submissionType) setSubmissionType(s.submissionType);
             if (s.mediaUrl) setVideoUrl(s.mediaUrl);
             if (s.coverImageUrl) setCoverPreview(s.coverImageUrl);
-            if (s.content && editorRef.current) {
-              setContent(s.content);
-              editorRef.current.innerHTML = convertMarkdownToHtml(s.content);
+            if (s.content && (s.submissionType || "STORY") === "STORY") {
+              const html = convertMarkdownToHtml(s.content);
+              setContent(html);
+              if (editorRef.current) {
+                editorRef.current.innerHTML = html;
+              }
             }
             if (s.submissionType === "PAINTING") {
               const parsedImages: PaintingImageItem[] = [];
@@ -423,12 +426,12 @@ export default function SubmitWorkPage() {
     }
   }, []);
 
-  // ─── Sync tab switch ───────────────────────────────────────────────────────
+  // ─── Sync editor content on auth mount, type/tab switch ───────────────────
   useEffect(() => {
-    if (activeTab === "write" && editorRef.current && content) {
+    if (isAuthenticated && submissionType === "STORY" && activeTab === "write" && editorRef.current && content) {
       if (!editorRef.current.innerHTML.trim()) editorRef.current.innerHTML = content;
     }
-  }, [activeTab, content]);
+  }, [isAuthenticated, submissionType, activeTab, content]);
 
   // ─── Video preview, duration & auto-thumbnail helper ─────────────────────
   useEffect(() => {
@@ -733,7 +736,7 @@ export default function SubmitWorkPage() {
     setError(null);
 
     if (!title.trim()) { setError("Please enter a title."); return; }
-    if (!description.trim()) { setError("Description is required."); return; }
+    if (submissionType !== "STORY" && !description.trim()) { setError("Description is required."); return; }
 
     if (submissionType === "STORY") {
       const rawHtml = editorRef.current ? editorRef.current.innerHTML : content;
@@ -877,18 +880,11 @@ export default function SubmitWorkPage() {
         story = await res.json();
       }
 
-      // Upload cover file if present (for STORY or VIDEO)
+      // Upload cover file if present (for STORY or VIDEO; PAINTING cover/gallery URLs are already uploaded & saved in storyPayload)
       if ((submissionType === "STORY" || submissionType === "VIDEO") && coverFile) {
         const fd = new FormData();
         fd.append("file", coverFile);
         await apiFetch(`${API_BASE_URL}/stories/${story.id}/cover`, { method: "POST", body: fd });
-      } else if (submissionType === "PAINTING") {
-        const coverUploadTarget = paintingCoverFile || (resolvedPaintingImages[0]?.file ? resolvedPaintingImages[0].file : null);
-        if (coverUploadTarget) {
-          const fd = new FormData();
-          fd.append("file", coverUploadTarget);
-          await apiFetch(`${API_BASE_URL}/stories/${story.id}/cover`, { method: "POST", body: fd });
-        }
       }
 
       if (isSubmitForReview) {
@@ -1262,18 +1258,23 @@ export default function SubmitWorkPage() {
             {/* Description */}
             <div>
               <label className="block text-xs font-semibold text-gray-800 uppercase tracking-wider mb-2">
-              Description <span className="text-rose-500 font-bold">*</span>
+                Description{" "}
+                {submissionType === "STORY" ? (
+                  <span className="text-[10px] font-medium text-gray-400 lowercase">(optional)</span>
+                ) : (
+                  <span className="text-rose-500 font-bold">*</span>
+                )}
               </label>
               <textarea
                 rows={2}
                 placeholder={
-                  submissionType === "STORY" ? "Enter a brief summary or excerpt of your article..." :
+                  submissionType === "STORY" ? "Enter a brief summary or excerpt of your article (optional)..." :
                   submissionType === "PAINTING" ? "Describe the artwork or photograph, medium/camera, inspiration..." :
                   "Describe what this video is about..."
                 }
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                required
+                required={submissionType !== "STORY"}
                 className="w-full px-5 py-3.5 placeholder:text-[14px] bg-white border border-gray-200 rounded-2xl text-base text-gray-900 placeholder-gray-400 outline-none focus:border-black transition-all font-medium resize-none"
               />
             </div>
@@ -1283,26 +1284,50 @@ export default function SubmitWorkPage() {
               <>
                 {/* Cover image */}
                 <div>
-                  <label className="block text-xs font-semibold text-gray-800 uppercase tracking-wider mb-2">
-                    Cover Image <span className="text-rose-500 font-bold">*</span>
-                  </label>
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-2">
+                    <label className="block text-xs font-semibold text-gray-800 uppercase tracking-wider">
+                      Cover Image <span className="text-rose-500 font-bold">*</span>
+                    </label>     
+                  </div>
                   <div
-                    className={`relative border-2 border-dashed transition-all rounded-[28px] overflow-hidden bg-white p-6 flex flex-col items-center justify-center text-center cursor-pointer min-h-[180px] ${
+                    className={`relative border-2 border-dashed transition-all rounded-[28px] overflow-hidden bg-white p-5 sm:p-6 flex flex-col items-center justify-center text-center min-h-[180px] ${
+                      !coverPreview ? "cursor-pointer" : ""
+                    } ${
                       error && !coverPreview ? "border-rose-300 bg-rose-50/20" : "border-gray-200 hover:border-gray-400"
                     }`}
                     onClick={() => !coverPreview && coverInputRef.current?.click()}
                   >
+                    <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCoverSelect} className="hidden" />
                     {coverPreview ? (
-                      <div className="relative inline-flex items-center justify-center max-w-full rounded-[24px] overflow-hidden shadow-sm border border-gray-200 bg-gray-100">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={coverPreview} alt="Cover Preview" className="block max-w-full max-h-[380px] w-auto h-auto object-contain" />
-                        <Button type="button" variant="secondary" size="sm" onClick={(e) => { e.stopPropagation(); setCoverFile(null); setCoverPreview(null); }} className="absolute top-3 right-3 z-10 shadow-md">Change Cover</Button>
+                      <div className="flex flex-col items-center gap-3">
+                        <div className="relative w-[190px] sm:w-[210px] aspect-[3/4] rounded-[16px] overflow-hidden shadow-sm border border-gray-200 bg-gray-100">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={coverPreview} alt="Cover Preview" className="w-full h-full object-cover object-top" />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); coverInputRef.current?.click(); }}
+                            className="inline-flex items-center justify-center h-8 px-3.5 rounded-full border border-gray-300 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-800 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            Change Cover
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); setCoverFile(null); setCoverPreview(null); }}
+                            className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-xs font-semibold text-rose-600 hover:text-rose-700 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 shrink-0" /> Remove
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <div className="w-full flex flex-col items-center justify-center py-4">
                         <UploadCloud className="w-10 h-10 text-gray-300 stroke-[1.2] mb-2" />
-                        <span className="text-sm text-gray-400 font-normal">Click to upload cover image for your article</span>
-                        <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCoverSelect} className="hidden" />
+                        <span className="text-sm text-gray-500 font-medium">Click to upload cover image for your article</span>
+                        <span className="text-xs text-gray-400 mt-1">
+                          Recommended ratio: <strong className="text-gray-600">3:4 (Portrait)</strong> — e.g. 900 × 1200 px or 1200 × 1600 px · JPG, PNG, or WebP (max 10 MB)
+                        </span>
                       </div>
                     )}
                   </div>
@@ -1560,7 +1585,7 @@ export default function SubmitWorkPage() {
 
                 {/* 2. Dedicated Optional Cover Image Section */}
                 <div className="bg-white rounded-[28px] border border-gray-200 p-6 sm:p-7 shadow-xs">
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2">
                       <label className="text-xs font-semibold text-gray-800 uppercase tracking-wider">
                         Dedicated Cover Image
@@ -1569,13 +1594,16 @@ export default function SubmitWorkPage() {
                         Optional
                       </span>
                     </div>
+                    <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full self-start sm:self-auto">
+                      Ratio 3:4 Portrait · 900 × 1200 px (or 1200 × 1600 px)
+                    </span>
                   </div>
 
                   <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-2xl mb-4 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5">
                     <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <div>
                       <span className="font-bold">Cover Image Option:</span> If you do not upload a custom cover image here,{" "}
-                      <strong className="underline decoration-amber-400">the 1st image (#1)</strong> from your gallery above will automatically be used as the cover on all cards, homepage feeds, and previews.
+                      <strong className="underline decoration-amber-400">the 1st image (#1)</strong> from your gallery above will automatically be used as the cover on all cards, homepage feeds, and previews. Recommended ratio: <strong>3:4 portrait</strong> (JPG, PNG, WebP · max 10 MB).
                     </div>
                   </div>
 
@@ -1589,12 +1617,12 @@ export default function SubmitWorkPage() {
 
                   {paintingCoverPreview ? (
                     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-2xl border border-purple-200 bg-purple-50/30">
-                      <div className="relative inline-flex items-center justify-center max-w-[180px] rounded-xl overflow-hidden shadow-xs border border-purple-200 bg-gray-100 shrink-0">
+                      <div className="relative w-24 sm:w-28 aspect-[3/4] rounded-xl overflow-hidden shadow-xs border border-purple-200 bg-gray-100 shrink-0">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={paintingCoverPreview}
                           alt="Custom Cover Preview"
-                          className="block max-w-full max-h-[160px] w-auto h-auto object-contain"
+                          className="w-full h-full object-cover object-top"
                         />
                       </div>
                       <div className="flex-1 min-w-0">
@@ -1604,7 +1632,7 @@ export default function SubmitWorkPage() {
                         <p className="text-xs text-gray-600">
                           This dedicated image will be displayed on edition covers and work cards instead of Image #1.
                         </p>
-                        <div className="flex items-center gap-2 mt-3">
+                        <div className="flex items-center gap-2 mt-3 flex-wrap">
                           <button
                             type="button"
                             onClick={() => paintingCoverInputRef.current?.click()}
@@ -1639,7 +1667,7 @@ export default function SubmitWorkPage() {
                             Upload a custom cover image (optional)
                           </p>
                           <p className="text-[11px] text-gray-400">
-                            Leave empty to automatically use Image #1 ({paintingImages[0]?.name || "Gallery Artwork #1"}) as the cover.
+                            Recommended 3:4 portrait (900 × 1200 px). Leave empty to automatically use Image #1 ({paintingImages[0]?.name || "Gallery Artwork #1"}) as the cover.
                           </p>
                         </div>
                       </div>
@@ -1767,7 +1795,7 @@ export default function SubmitWorkPage() {
                         Thumbnail Image <span className="text-rose-500 font-bold">*</span>
                       </label>
                       <p className="text-xs text-gray-500 mt-0.5">
-                        Required cover image displayed across catalog cards, search results, and video headers.
+                        Recommended: <strong>16:9 (1280 × 720 px)</strong> for the video header, or <strong>3:4 (900 × 1200 px)</strong> for cards — keep key text/subject centered (JPG, PNG, WebP · max 10 MB).
                       </p>
                     </div>
                     {coverPreview && (
@@ -1778,42 +1806,44 @@ export default function SubmitWorkPage() {
                   </div>
 
                   <div
-                    className="relative border-2 border-dashed rounded-[24px] bg-gray-50/40 hover:bg-gray-50/80 flex flex-col items-center justify-center cursor-pointer min-h-[160px] border-gray-200 hover:border-gray-400 transition-all p-4"
+                    className={`relative border-2 border-dashed rounded-[24px] bg-gray-50/40 hover:bg-gray-50/80 flex flex-col items-center justify-center min-h-[160px] border-gray-200 hover:border-gray-400 transition-all p-5 ${
+                      !coverPreview ? "cursor-pointer" : ""
+                    }`}
                     onClick={() => !coverPreview && coverInputRef.current?.click()}
                   >
                     {coverPreview ? (
-                      <div className="relative w-full max-w-sm aspect-video rounded-2xl overflow-hidden shadow-sm border border-gray-200 bg-gray-900 group">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={coverPreview}
-                          alt="Thumbnail Preview"
-                          className="w-full h-full object-cover object-center"
-                        />
-                        <div className="absolute inset-0 z-10 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              coverInputRef.current?.click();
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-gray-900 text-xs font-bold shadow-lg hover:bg-gray-100 transition-all cursor-pointer"
-                          >
-                            <Upload className="w-3.5 h-3.5 text-purple-600" />
-                            Change Thumbnail
-                          </button>
+                      <div className="flex flex-col items-center gap-3">
+                        <div className="relative w-[190px] sm:w-[210px] aspect-[3/4] rounded-[16px] overflow-hidden shadow-sm border border-gray-200 bg-gray-100 group">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={coverPreview}
+                            alt="Thumbnail Preview"
+                            className="w-full h-full object-cover object-top"
+                          />
+                          <div className="absolute inset-0 z-10 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                coverInputRef.current?.click();
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-gray-900 text-xs font-bold shadow-lg hover:bg-gray-100 transition-all cursor-pointer"
+                            >
+                              <Upload className="w-3.5 h-3.5 text-purple-600" />
+                              Change Thumbnail
+                            </button>
+                          </div>
                         </div>
-                        <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              coverInputRef.current?.click();
-                            }}
-                            className="text-xs font-bold px-3 py-1.5 rounded-xl bg-black/70 hover:bg-black text-white backdrop-blur-sm shadow-md transition-all cursor-pointer"
-                          >
-                            Change
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            coverInputRef.current?.click();
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-gray-300 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-800 shadow-2xs transition-all cursor-pointer"
+                        >
+                          Change Thumbnail
+                        </button>
                       </div>
                     ) : (
                       <div className="flex flex-col items-center py-6 px-4 text-center">
@@ -1821,8 +1851,8 @@ export default function SubmitWorkPage() {
                           <ImageIcon className="w-6 h-6 stroke-[1.5]" />
                         </div>
                         <span className="text-xs font-bold text-gray-800">Upload Video Thumbnail</span>
-                        <p className="text-[11px] text-gray-500 max-w-xs mt-1">
-                          Auto-fetched when you paste a video link, or click here to upload your own custom thumbnail image.
+                        <p className="text-[11px] text-gray-500 max-w-sm mt-1">
+                          Auto-fetched when you paste a video link, or upload a custom image (16:9 · 1280 × 720 px for video header, shown as 3:4 on cards).
                         </p>
                       </div>
                     )}
