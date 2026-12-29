@@ -42,7 +42,8 @@ export class StoriesController {
   // ─── Public endpoints ───────────────────────────────────────────────────
 
   @Get()
-  @ApiOperation({ summary: 'List published stories (publicly accessible)' })
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({ summary: 'List published stories (non-APPROVED statuses require editorial role)' })
   @ApiQuery({ name: 'status', required: false, description: 'Filter by status (default: APPROVED)' })
   @ApiQuery({ name: 'page', required: false, description: 'Page number' })
   @ApiQuery({ name: 'limit', required: false, description: 'Items per page' })
@@ -63,11 +64,12 @@ export class StoriesController {
     @Query('submissionType') submissionType?: string,
     @Query('type') type?: string,
     @Query('sortBy') sortBy?: string,
+    @CurrentUser() user?: AuthUser,
   ) {
     const pageNum = page ? parseInt(page, 10) : undefined;
     const limitNum = limit ? parseInt(limit, 10) : undefined;
     const targetType = submissionType || type;
-    return this.storiesService.findAll(status, pageNum, limitNum, search, category, authorId, featured, targetType, sortBy);
+    return this.storiesService.findAll(status, pageNum, limitNum, search, category, authorId, featured, targetType, sortBy, user?.role);
   }
 
   @Get('published')

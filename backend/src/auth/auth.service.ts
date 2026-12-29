@@ -28,6 +28,7 @@ export class AuthService {
 
   private static readonly OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
   private static readonly OTP_MAX_ATTEMPTS = 5;
+  private static readonly OTP_LOCKOUT_SECONDS = 15 * 60; // 15-minute lockout after 5 wrong guesses
   private static readonly OTP_RESEND_COOLDOWN_SECONDS = 30;
   private static readonly OTP_MAX_REQUESTS_PER_HOUR = 5;
 
@@ -48,15 +49,25 @@ export class AuthService {
   }
 
   private async sendOtpToEmail(email: string): Promise<void> {
-    // Enforce server-side per-email cooldown and hourly cap (DB-backed across instances)
-    const latestOtp = await this.prisma.queryOne<{ createdAt: Date }>(
-      `SELECT "createdAt" FROM otp_code
+    // Enforce server-side lockout (after 5 wrong attempts), cooldown, and hourly cap (DB-backed)
+    const latestOtp = await this.prisma.queryOne<{ createdAt: Date; attempts: number }>(
+      `SELECT "createdAt", attempts FROM otp_code
        WHERE LOWER(email) = LOWER($1)
        ORDER BY "createdAt" DESC LIMIT 1`,
       [email],
     );
     if (latestOtp?.createdAt) {
       const elapsedSeconds = (Date.now() - new Date(latestOtp.createdAt).getTime()) / 1000;
+      if (
+        latestOtp.attempts >= AuthService.OTP_MAX_ATTEMPTS &&
+        elapsedSeconds < AuthService.OTP_LOCKOUT_SECONDS
+      ) {
+        const waitMinutes = Math.ceil((AuthService.OTP_LOCKOUT_SECONDS - elapsedSeconds) / 60);
+        throw new HttpException(
+          `Too many invalid attempts. Please wait ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'} before requesting a new verification code.`,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
       if (elapsedSeconds < AuthService.OTP_RESEND_COOLDOWN_SECONDS) {
         const waitSeconds = Math.ceil(AuthService.OTP_RESEND_COOLDOWN_SECONDS - elapsedSeconds);
         throw new HttpException(

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
@@ -17,6 +17,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     configService: ConfigService,
     private prisma: PrismaService,
   ) {
+    const secret = configService.get<string>('JWT_SECRET');
+    if (!secret && process.env.NODE_ENV === 'production') {
+      throw new Error('JWT_SECRET environment variable must be set in production');
+    }
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
         (req: Request) => {
@@ -31,27 +35,25 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         },
       ]),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>('JWT_SECRET') ?? 'fallback_secret',
+      secretOrKey: secret || 'dev_only_fallback_secret',
     });
   }
 
   async validate(payload: JwtPayload) {
-    try {
-      if (payload.sub) {
-        const liveUser = await this.prisma.queryOne<{
-          id: string;
-          email: string;
-          role: string;
-        }>(`SELECT id, email, role FROM "user" WHERE id = $1`, [payload.sub]);
-
-        if (liveUser) {
-          return { id: liveUser.id, email: liveUser.email, role: liveUser.role };
-        }
-      }
-    } catch (error) {
-      // In case of transient DB read error, safely fallback to token claims
+    if (!payload?.sub) {
+      throw new UnauthorizedException('Invalid token payload');
     }
 
-    return { id: payload.sub, email: payload.email, role: payload.role };
+    const liveUser = await this.prisma.queryOne<{
+      id: string;
+      email: string;
+      role: string;
+    }>(`SELECT id, email, role FROM "user" WHERE id = $1`, [payload.sub]);
+
+    if (!liveUser) {
+      throw new UnauthorizedException('User account not found');
+    }
+
+    return { id: liveUser.id, email: liveUser.email, role: liveUser.role };
   }
 }

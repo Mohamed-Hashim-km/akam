@@ -190,27 +190,37 @@ export class StoriesService {
     featured?: string,
     submissionType?: string,
     sortBy?: string,
+    userRole?: string,
   ) {
     const page = pageVal && pageVal > 0 ? pageVal : 1;
     const limit = limitVal && limitVal > 0 ? limitVal : 10;
     const offset = (page - 1) * limit;
 
+    const roleUpper = (userRole || '').toUpperCase();
+    const isStaff = ['ADMIN', 'EDITOR', 'EDITORIAL', 'CHIEF_EDITOR', 'STAFF_EDITOR', 'MODERATOR'].includes(roleUpper);
+    const requestedStatus = (status || 'APPROVED').toUpperCase();
+
+    if (!isStaff && requestedStatus !== 'APPROVED') {
+      throw new ForbiddenException('Only editorial team members can access non-published stories.');
+    }
+
     let whereSql = '';
     const params: any[] = [];
 
-    if (status === 'CATALOG') {
+    if (requestedStatus === 'CATALOG') {
       whereSql = `WHERE s.status IN ('APPROVED'::"StoryStatus", 'UNPUBLISHED'::"StoryStatus")`;
-    } else if (status === 'ALL') {
+    } else if (requestedStatus === 'ALL') {
       whereSql = `WHERE 1=1`;
-    } else if (status === 'EMAGAZINE_ALL') {
+    } else if (requestedStatus === 'EMAGAZINE_ALL') {
       whereSql = `WHERE s.status IN ('APPROVED_EMAGAZINE'::"StoryStatus", 'PUBLISHED_EMAGAZINE'::"StoryStatus")`;
     } else {
-      const storyStatus = status ?? 'APPROVED';
       whereSql = `WHERE s.status = $1::"StoryStatus"`;
-      params.push(storyStatus);
+      params.push(requestedStatus);
     }
 
-    const isEditorialQuery = status === 'CATALOG' || status === 'ALL' || status === 'EMAGAZINE_ALL';
+    const isEditorialQuery =
+      isStaff &&
+      ['CATALOG', 'ALL', 'EMAGAZINE_ALL', 'APPROVED_EMAGAZINE', 'PUBLISHED_EMAGAZINE', 'UNPUBLISHED'].includes(requestedStatus);
     if (!isEditorialQuery) {
       whereSql += ` AND (u."isShadowBanned" IS NOT TRUE)`;
     }
@@ -383,6 +393,10 @@ export class StoriesService {
 
     if (story.status === 'DISPUTED' && !isAuthor && !isEditorOrAdmin) {
       throw new NotFoundException('This work is currently under editorial dispute review and temporarily unavailable.');
+    }
+
+    if (story.status !== 'APPROVED' && !isAuthor && !isEditorOrAdmin) {
+      throw new NotFoundException('Story not found');
     }
 
     let disputeInfo: any = null;

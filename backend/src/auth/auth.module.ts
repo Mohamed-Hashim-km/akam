@@ -13,12 +13,18 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_SECRET') ?? 'fallback_secret',
-        signOptions: {
-          expiresIn: (configService.get<string>('JWT_EXPIRES_IN') ?? '7d') as '7d',
-        },
-      }),
+      useFactory: (configService: ConfigService) => {
+        const secret = configService.get<string>('JWT_SECRET');
+        if (!secret && process.env.NODE_ENV === 'production') {
+          throw new Error('JWT_SECRET environment variable must be set in production');
+        }
+        return {
+          secret: secret || 'dev_only_fallback_secret',
+          signOptions: {
+            expiresIn: (configService.get<string>('JWT_EXPIRES_IN') ?? '7d') as '7d',
+          },
+        };
+      },
     }),
   ],
   controllers: [AuthController],

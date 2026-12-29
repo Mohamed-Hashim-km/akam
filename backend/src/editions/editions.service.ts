@@ -147,12 +147,13 @@ export class EditionsService {
   async streamPdf(fileUrl: string, req: Request, res: Response) {
     // 1. Try resolving locally from uploads directory
     let localPath: string | null = null;
+    const uploadsRoot = path.resolve(process.cwd(), 'uploads');
     const uploadIdx = fileUrl.indexOf('/uploads/');
     if (uploadIdx !== -1) {
       const rel = fileUrl.substring(uploadIdx + '/uploads/'.length);
-      const candidate = path.normalize(path.join(process.cwd(), 'uploads', rel));
+      const candidate = path.resolve(uploadsRoot, rel);
       if (
-        candidate.startsWith(path.join(process.cwd(), 'uploads')) &&
+        candidate.startsWith(uploadsRoot + path.sep) &&
         fs.existsSync(candidate) &&
         fs.statSync(candidate).isFile()
       ) {
@@ -162,8 +163,12 @@ export class EditionsService {
 
     if (!localPath) {
       const basename = path.basename(fileUrl.split('?')[0]);
-      const candidatePdf = path.join(process.cwd(), 'uploads', 'pdfs', basename);
-      if (fs.existsSync(candidatePdf) && fs.statSync(candidatePdf).isFile()) {
+      const candidatePdf = path.resolve(uploadsRoot, 'pdfs', basename);
+      if (
+        candidatePdf.startsWith(path.resolve(uploadsRoot, 'pdfs') + path.sep) &&
+        fs.existsSync(candidatePdf) &&
+        fs.statSync(candidatePdf).isFile()
+      ) {
         localPath = candidatePdf;
       }
     }

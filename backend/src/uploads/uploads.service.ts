@@ -11,7 +11,7 @@ export class UploadsService {
   private readonly uploadDir: string;
 
   constructor(private configService: ConfigService) {
-    this.uploadDir = path.join(process.cwd(), 'uploads');
+    this.uploadDir = path.resolve(process.cwd(), 'uploads');
     if (!fs.existsSync(this.uploadDir)) {
       fs.mkdirSync(this.uploadDir, { recursive: true });
     }
@@ -27,10 +27,10 @@ export class UploadsService {
       const relativePath = fileUrl.substring(uploadIdx + '/uploads/'.length);
       if (!relativePath) return;
 
-      const fullPath = path.normalize(path.join(this.uploadDir, relativePath));
+      const fullPath = path.resolve(this.uploadDir, relativePath);
 
-      // Security check: prevent path traversal outside uploadDir
-      if (!fullPath.startsWith(this.uploadDir)) {
+      // Security check: prevent path traversal (including sibling directory prefix bypass)
+      if (!fullPath.startsWith(this.uploadDir + path.sep)) {
         this.logger.warn(`Path traversal attempt blocked for ${fileUrl}`);
         return;
       }
@@ -61,27 +61,24 @@ export class UploadsService {
     }
   }
 
-  private getAllowedMimeTypes(): string[] {
-    return [
-      'image/jpeg',
-      'image/jpg',
-      'image/png',
-      'image/webp',
-      'image/gif',
-      'image/avif',
-      'image/svg+xml',
-      'image/heic',
-      'image/heif',
-      'image/bmp',
-      'image/tiff',
-    ];
-  }
+  private static readonly MIME_TO_EXT: Record<string, string> = {
+    'image/jpeg': '.jpg',
+    'image/jpg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'image/gif': '.gif',
+    'image/avif': '.avif',
+    'image/heic': '.heic',
+    'image/heif': '.heif',
+    'image/bmp': '.bmp',
+    'image/tiff': '.tiff',
+  };
 
   private validateFile(file: Express.Multer.File): void {
     if (!file) throw new BadRequestException('No file provided');
-    if (!this.getAllowedMimeTypes().includes(file.mimetype)) {
+    if (!UploadsService.MIME_TO_EXT[file.mimetype]) {
       throw new BadRequestException(
-        'File type not allowed. Use JPEG, PNG, WebP, GIF, AVIF, SVG, HEIC, BMP, or TIFF.',
+        'File type not allowed. Use JPEG, PNG, WebP, GIF, AVIF, HEIC, BMP, or TIFF.',
       );
     }
     const maxSize = 10 * 1024 * 1024; // 10MB
@@ -137,7 +134,7 @@ export class UploadsService {
   ): Promise<string> {
     this.validateFile(file);
 
-    const ext = path.extname(file.originalname) || '.jpg';
+    const ext = UploadsService.MIME_TO_EXT[file.mimetype] || '.jpg';
     const cleanPrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, '_');
     const fileName = `${cleanPrefix}_${Date.now()}${ext}`;
 
