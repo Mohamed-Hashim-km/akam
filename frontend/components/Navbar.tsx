@@ -241,7 +241,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     loadUserData();
     syncLiveUser();
 
-    const handleImmediateRefresh = () => {
+    const handleImmediateRefresh = (e?: any) => {
+      if (e?.detail?.isAuditOnly) return;
       fetchNotifications();
       syncLiveUser();
     };
@@ -423,6 +424,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           try {
             const data = JSON.parse(event.data);
             if (data.type === "HEARTBEAT") {
+              return;
+            }
+
+            if (data.type === "AUDIT_LOG_UPDATED") {
+              // Refresh editorial audit log tab without polluting the Navbar notification bell
+              window.dispatchEvent(
+                new CustomEvent("akam_notification_updated", {
+                  detail: { ...(data.notification || {}), isAuditOnly: true },
+                })
+              );
               return;
             }
 
