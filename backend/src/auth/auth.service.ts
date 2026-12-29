@@ -211,26 +211,6 @@ export class AuthService {
 
     const userExisted = Boolean(user);
 
-    // If the user does not exist in the database, instantly store their email
-    if (!user) {
-      user = await this.prisma.queryOne<{
-        id: string;
-        email: string;
-        name: string | null;
-        phone: string | null;
-        privacyPolicyAccepted: boolean | null;
-        role: string;
-        bio: string | null;
-        avatarUrl: string | null;
-      }>(
-        `INSERT INTO "user" (id, email, role, "createdAt", "updatedAt")
-         VALUES (gen_random_uuid()::text, $1, 'READER', now(), now())
-         ON CONFLICT (email) DO UPDATE SET "updatedAt" = now()
-         RETURNING id, email, name, phone, "privacyPolicyAccepted", role, bio, "avatarUrl"`,
-        [email],
-      );
-    }
-
     const hasName = Boolean(user?.name && user.name.trim().length >= 2);
     const hasPhone = Boolean(user?.phone && user.phone.trim().length >= 8);
     const hasConsent = Boolean(user?.privacyPolicyAccepted);
