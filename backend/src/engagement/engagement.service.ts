@@ -256,6 +256,14 @@ export class EngagementService {
   async createComment(userId: string, targetStoryId: string, content: string): Promise<CommentRow> {
     const storyId = await this.ensureStoryExists(targetStoryId);
 
+    const story = await this.prisma.queryOne<{ commentsEnabled: boolean | null }>(
+      `SELECT "commentsEnabled" FROM story WHERE id = $1`,
+      [storyId],
+    );
+    if (story && story.commentsEnabled === false) {
+      throw new ForbiddenException('Comments are turned off for this work.');
+    }
+
     const inserted = await this.prisma.queryOne<{ id: string }>(
       `INSERT INTO story_comment (id, "userId", "storyId", content, "isFeatured", "createdAt", "updatedAt")
        VALUES (gen_random_uuid()::text, $1, $2, $3, false, now(), now())

@@ -38,6 +38,7 @@ type StoryRow = {
   mediaUrl?: string | null;
   status: string;
   isFeatured?: boolean;
+  commentsEnabled?: boolean;
   rejectionNote?: string | null;
   authorId: string;
   authorName?: string | null;
@@ -270,7 +271,7 @@ export class StoriesService {
       `SELECT
          s.id, s.title, s.slug, s.description, s.content, s.category, s."coverImageUrl",
          s."submissionType", s."mediaUrl",
-         s.status, s."isFeatured", s."createdAt",
+         s.status, s."isFeatured", s."commentsEnabled", s."createdAt",
          s."authorId",
          u.name AS "authorName",
          u."avatarUrl" AS "authorAvatarUrl"
@@ -310,7 +311,7 @@ export class StoriesService {
       `SELECT
          s.id, s.title, s.slug, s.description, s.content, s.category, s."coverImageUrl",
          s."submissionType", s."mediaUrl",
-         s.status, s."rejectionNote", s."createdAt", s."updatedAt",
+         s.status, s."commentsEnabled", s."rejectionNote", s."createdAt", s."updatedAt",
          s."authorId",
          u.name AS "authorName",
          u."avatarUrl" AS "authorAvatarUrl",
@@ -616,7 +617,11 @@ export class StoriesService {
     const isEditorOrAdmin = userRow && ['EDITOR', 'ADMIN'].includes(userRow.role);
     if (story.authorId !== userId && !isEditorOrAdmin) throw new ForbiddenException('Not authorized');
 
-    if (story.coverImageUrl && story.coverImageUrl !== coverImageUrl) {
+    const isOldCoverStillReferenced =
+      story.coverImageUrl &&
+      (story.coverImageUrl === story.mediaUrl ||
+        Boolean(story.content && story.content.includes(story.coverImageUrl)));
+    if (story.coverImageUrl && story.coverImageUrl !== coverImageUrl && !isOldCoverStillReferenced) {
       this.uploadsService.deleteFileByUrl(story.coverImageUrl);
     }
 
@@ -654,7 +659,7 @@ export class StoriesService {
       `SELECT
          s.id, s.title, s.slug, s.description, s.content, s.category, s."coverImageUrl",
          s."submissionType", s."mediaUrl",
-         s.status, s."rejectionNote", s."createdAt", s."updatedAt",
+         s.status, s."commentsEnabled", s."rejectionNote", s."createdAt", s."updatedAt",
          s."authorId",
          u.name AS "authorName",
          u.email AS "authorEmail"
@@ -851,6 +856,42 @@ export class StoriesService {
         message: `${newStatus ? 'Featured' : 'Unfeatured'} story: "${updated.title || id}" in catalog`,
         relatedStoryId: id,
         entityId: id,
+        entityType: 'STORY',
+      });
+    }
+
+    return updated;
+  }
+
+  async toggleComments(id: string, userId: string) {
+    const story = await this.prisma.queryOne<{
+      id: string;
+      slug: string;
+      title: string;
+      commentsEnabled: boolean | null;
+    }>(
+      `SELECT id, slug, title, "commentsEnabled" FROM story WHERE id = $1 OR slug = $1 LIMIT 1`,
+      [id],
+    );
+    if (!story) throw new NotFoundException('Story not found');
+
+    const currentlyEnabled = story.commentsEnabled !== false;
+    const newStatus = !currentlyEnabled;
+    const updated = await this.prisma.queryOne<{ id: string; slug: string; title: string; commentsEnabled: boolean }>(
+      `UPDATE story SET "commentsEnabled" = $1, "updatedAt" = now() WHERE id = $2 RETURNING id, slug, title, "commentsEnabled"`,
+      [newStatus, story.id],
+    );
+
+    this.revalidateService.revalidate('stories', `/works/${story.slug || story.id}`);
+
+    if (updated) {
+      await this.notificationsService.recordEditorialAuditLog({
+        userId,
+        type: 'STORY_COMMENTS_TOGGLED',
+        category: 'EDITORIAL',
+        message: `${newStatus ? 'Enabled' : 'Disabled'} comments on story: "${updated.title || story.id}"`,
+        relatedStoryId: story.id,
+        entityId: story.id,
         entityType: 'STORY',
       });
     }

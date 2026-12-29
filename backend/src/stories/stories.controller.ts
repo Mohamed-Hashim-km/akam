@@ -221,4 +221,14 @@ export class StoriesController {
   async toggleFeatured(@Param('id') id: string) {
     return this.storiesService.toggleFeatured(id);
   }
+
+  @Patch(':id/toggle-comments')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('EDITOR', 'ADMIN', 'MODERATOR')
+  @ApiOperation({ summary: '[Editor/Admin/Moderator] Toggle comments enabled/disabled for a story' })
+  async toggleComments(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.storiesService.toggleComments(id, user.id);
+  }
 }

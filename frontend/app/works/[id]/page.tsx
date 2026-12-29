@@ -18,6 +18,7 @@ import {
   Heart,
   Bookmark,
   MessageSquare,
+  MessageSquareOff,
   Flag,
   Trash2,
   X,
@@ -75,6 +76,7 @@ interface StoryDetail {
   authorAvatarUrl?: string | null;
   authorBio?: string | null;
   hasFullAccess?: boolean;
+  commentsEnabled?: boolean;
   totalLength?: number;
   previewLength?: number;
   disputeInfo?: DisputeInfo | null;
@@ -116,6 +118,8 @@ export default function WorkDetailPage() {
 
   // Comments State
   const [comments, setComments] = useState<CommentItem[]>([]);
+  const [togglingComments, setTogglingComments] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
   const [newComment, setNewComment] = useState("");
   const [submittingComment, setSubmittingComment] = useState(false);
 
@@ -145,7 +149,7 @@ export default function WorkDetailPage() {
 
   // Load user data from localStorage
   // ── Freemium / Subscription ─────────────────────────────────────────────
-  const { isSubscribed, isLoading: isSubscriptionLoading, refreshSubscription } = useSubscription();
+  const { isSubscribed, refreshSubscription } = useSubscription();
 
   const loadUser = () => {
     const savedUser = localStorage.getItem("akam_user");
@@ -386,6 +390,28 @@ export default function WorkDetailPage() {
     }
   };
 
+  const handleToggleComments = async () => {
+    if (!story || togglingComments) return;
+    setTogglingComments(true);
+    setCommentError(null);
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/stories/${story.id}/toggle-comments`, {
+        method: "PATCH",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCommentError(data?.message || "Failed to update comment settings.");
+        return;
+      }
+      setStory((prev) => (prev ? { ...prev, commentsEnabled: data.commentsEnabled } : prev));
+    } catch (err) {
+      console.error("Failed to toggle comments", err);
+      setCommentError("Failed to update comment settings.");
+    } finally {
+      setTogglingComments(false);
+    }
+  };
+
   const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newComment.trim()) return;
@@ -395,8 +421,13 @@ export default function WorkDetailPage() {
       return;
     }
     if (!story) return;
+    if (story.commentsEnabled === false) {
+      setCommentError("Comments are turned off for this work.");
+      return;
+    }
 
     setSubmittingComment(true);
+    setCommentError(null);
     try {
       const res = await apiFetch(`${API_BASE_URL}/stories/${story.id}/comments`, {
         method: "POST",
@@ -408,9 +439,16 @@ export default function WorkDetailPage() {
         setComments((prev) => [addedComment, ...prev]);
         setCommentCount((prev) => prev + 1);
         setNewComment("");
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        if (res.status === 403) {
+          setStory((prev) => (prev ? { ...prev, commentsEnabled: false } : prev));
+        }
+        setCommentError(errData?.message || "Failed to post comment.");
       }
     } catch (err) {
       console.error("Failed to post comment", err);
+      setCommentError("Failed to post comment.");
     } finally {
       setSubmittingComment(false);
     }
@@ -629,7 +667,7 @@ export default function WorkDetailPage() {
   const userRoleUpper = (user?.role || "").toUpperCase();
   const isStaff = ["ADMIN", "EDITOR", "EDITORIAL", "CHIEF_EDITOR", "STAFF_EDITOR", "MODERATOR"].includes(userRoleUpper);
   const isAuthor = Boolean(user && (user.id === story.authorId || user.email === story.authorEmail));
-  const canReadFull = !isSubscriptionLoading && (isStaff || isAuthor || isSubscribed || story.hasFullAccess);
+  const canReadFull = isStaff || isAuthor || isSubscribed || story.hasFullAccess;
 
   return (
     <div className="min-h-screen bg-[#F9FAFB] font-poppins relative">
@@ -1326,47 +1364,99 @@ export default function WorkDetailPage() {
 
           {/* Reader Discussion / Comments Section */}
           <section id="comments-section" className="max-w-3xl mx-auto mt-14 pt-8 border-t border-gray-200">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
               <h2 className="text-xl font-bold text-gray-950 flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-gray-700" />
+                {story.commentsEnabled === false ? (
+                  <MessageSquareOff className="w-5 h-5 text-gray-400" />
+                ) : (
+                  <MessageSquare className="w-5 h-5 text-gray-700" />
+                )}
                 <span>Discussion ({commentCount})</span>
               </h2>
+
+              {["ADMIN", "EDITOR", "MODERATOR"].includes(userRoleUpper) && (
+                <button
+                  type="button"
+                  onClick={handleToggleComments}
+                  disabled={togglingComments}
+                  className={`inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full text-xs font-semibold border shadow-2xs transition-colors cursor-pointer disabled:opacity-60 ${
+                    story.commentsEnabled === false
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                      : "bg-white border-gray-300 text-gray-700 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600"
+                  }`}
+                >
+                  {story.commentsEnabled === false ? (
+                    <>
+                      <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                      <span>{togglingComments ? "Updating..." : "Turn On Comments"}</span>
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquareOff className="w-3.5 h-3.5 shrink-0" />
+                      <span>{togglingComments ? "Updating..." : "Turn Off Comments"}</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
-            {/* Post comment input box */}
-            <form onSubmit={handlePostComment} className="mb-8">
-              <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs focus-within:border-gray-400 transition-colors">
-                <textarea
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  placeholder={user ? "Join the conversation... share your literary insights." : "Sign in to leave a comment on this work..."}
-                  rows={3}
-                  className="w-full text-sm text-gray-900 placeholder-gray-400 resize-none outline-none font-sans"
-                />
-                <div className="flex items-center justify-between pt-3 border-t border-gray-100 mt-2">
-                  <span className="text-[11px] text-gray-400">Respectful literary discussion is welcomed.</span>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    loading={submittingComment}
-                    disabled={!newComment.trim()}
-                    icon={<Send className="w-3.5 h-3.5" />}
-                    iconPosition="right"
-                    className="text-xs shadow-xs"
-                  >
-                    Post Comment
-                  </Button>
+            {commentError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{commentError}</span>
+              </div>
+            )}
+
+            {/* Post comment input box (or disabled notice) */}
+            {story.commentsEnabled === false ? (
+              <div className="mb-8 bg-gray-50 border border-gray-200 rounded-2xl p-5 flex items-center gap-3 text-gray-600">
+                <div className="w-9 h-9 rounded-full bg-gray-200/80 flex items-center justify-center shrink-0">
+                  <MessageSquareOff className="w-4 h-4 text-gray-500" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-gray-800">Comments are turned off</p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    The editorial team has disabled new comments on this work.
+                  </p>
                 </div>
               </div>
-            </form>
+            ) : (
+              <form onSubmit={handlePostComment} className="mb-8">
+                <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs focus-within:border-gray-400 transition-colors">
+                  <textarea
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                    placeholder={user ? "Join the conversation... share your literary insights." : "Sign in to leave a comment on this work..."}
+                    rows={3}
+                    className="w-full text-sm text-gray-900 placeholder-gray-400 resize-none outline-none font-sans"
+                  />
+                  <div className="flex items-center justify-between pt-3 border-t border-gray-100 mt-2">
+                    <span className="text-[11px] text-gray-400">Respectful literary discussion is welcomed.</span>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      loading={submittingComment}
+                      disabled={!newComment.trim()}
+                      icon={<Send className="w-3.5 h-3.5" />}
+                      iconPosition="right"
+                      className="text-xs shadow-xs"
+                    >
+                      Post Comment
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            )}
 
             {/* Comments List */}
             <div className="space-y-4">
               {comments.length === 0 ? (
-                <div className="bg-gray-50 border border-gray-200 rounded-2xl p-8 text-center text-xs text-gray-500">
-                  No comments yet. Be the first to share your thoughts on this work!
-                </div>
+                story.commentsEnabled === false ? null : (
+                  <div className="bg-gray-50 border border-gray-200 rounded-2xl p-8 text-center text-xs text-gray-500">
+                    No comments yet. Be the first to share your thoughts on this work!
+                  </div>
+                )
               ) : (
                 comments.map((comment) => (
                   <div key={comment.id} className="bg-white border border-gray-200 rounded-2xl p-4.5 shadow-xs flex flex-col gap-2">
@@ -1473,12 +1563,12 @@ export default function WorkDetailPage() {
             <Swiper
               modules={[Navigation]}
               onSwiper={setSwiperInstance}
-              spaceBetween={24}
-              slidesPerView={1.2}
+              spaceBetween={20}
+              slidesPerView={1.3}
               breakpoints={{
-                640: { slidesPerView: 2.2, spaceBetween: 24 },
-                768: { slidesPerView: 3.2, spaceBetween: 24 },
-                1024: { slidesPerView: 4.2, spaceBetween: 28 },
+                640: { slidesPerView: 2.5, spaceBetween: 16 },
+                768: { slidesPerView: 3.5, spaceBetween: 20 },
+                1024: { slidesPerView: 5, spaceBetween: 20 },
               }}
               className="w-full !pb-4 overflow-visible [&_.swiper-wrapper]:items-stretch"
             >
