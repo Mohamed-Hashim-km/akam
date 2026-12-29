@@ -571,7 +571,7 @@ function EditorialDashboardContent() {
 
   const handleExportAuditLogs = () => {
     if (!notificationsList || notificationsList.length === 0) return;
-    const headers = ["ID", "Timestamp", "Category", "Event Type", "Message", "Actor", "Actor Email", "Actor Role", "Target User", "Target Email", "Related Story"];
+    const headers = ["ID", "Timestamp", "Category", "Event Type", "Message", "Actor", "Actor Email", "Actor Role", "Target User", "Target Email", "Related Article"];
     const rows = notificationsList.map((item) => [
       item.id,
       new Date(item.createdAt).toISOString(),
@@ -5978,7 +5978,7 @@ function EditorialDashboardContent() {
                     <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input
                       type="text"
-                      placeholder="Search by user, story or event..."
+                      placeholder="Search by user, article or event..."
                       value={auditSearchQuery}
                       onChange={(e) => setAuditSearchQuery(e.target.value)}
                       onKeyDown={(e) => {
@@ -6129,7 +6129,7 @@ function EditorialDashboardContent() {
                                                     : "bg-gray-200 text-gray-800"
                                   }`}
                                 >
-                                  {item.type.replace(/_/g, " ")}
+                                  {item.type.replace(/_/g, " ").replace(/\bSTORY\b/g, "ARTICLE")}
                                 </span>
 
                                 <span className="text-[11px] text-gray-400 font-medium">
@@ -6142,7 +6142,7 @@ function EditorialDashboardContent() {
 
                               {/* Message */}
                               <p className="text-xs sm:text-sm font-semibold text-gray-900 leading-snug break-words">
-                                {item.message}
+                                {(item.message || "").replace(/\bStories\b/g, "Articles").replace(/\bstories\b/g, "articles").replace(/\bStory\b/g, "Article").replace(/\bstory\b/g, "article").replace(/\bSTORY\b/g, "ARTICLE")}
                               </p>
 
                               {/* Associated Entity Details (Actor / Target User / Story) */}
@@ -6180,14 +6180,14 @@ function EditorialDashboardContent() {
                                     <span className="text-purple-600 font-medium">Work:</span>
                                     <span className="font-semibold">"{item.storyTitle}"</span>
                                     {item.submissionType && (
-                                      <span className="text-[9px] font-medium text-purple-600">[{item.submissionType}]</span>
+                                      <span className="text-[9px] font-medium text-purple-600">[{item.submissionType?.toUpperCase() === "STORY" ? "ARTICLE" : item.submissionType}]</span>
                                     )}
                                   </span>
                                 )}
 
                                 {item.entityType && (
                                   <span className="inline-flex items-center gap-1 bg-gray-100 border border-gray-200/70 rounded-md px-1.5 py-0.5 text-[10px] text-gray-600 font-medium uppercase tracking-wider">
-                                    {item.entityType}
+                                    {item.entityType.toUpperCase() === "STORY" ? "ARTICLE" : item.entityType}
                                   </span>
                                 )}
                               </div>
