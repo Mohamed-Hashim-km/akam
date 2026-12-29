@@ -749,7 +749,8 @@ export class StoriesService {
         story.authorId,
         story.title,
         id,
-        dto.rejectionNote || 'unpublish',
+        dto.rejectionNote,
+        true,
       );
       this.revalidateService.revalidate('stories', '/');
       return { id, status: 'UNPUBLISHED' };
@@ -803,6 +804,7 @@ export class StoriesService {
         story.title,
         id,
         dto.rejectionNote,
+        false,
       );
       this.revalidateService.revalidate('stories', '/');
       return { id, status: 'REJECTED', rejectionNote: dto.rejectionNote };

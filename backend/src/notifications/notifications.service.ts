@@ -667,6 +667,8 @@ export class NotificationsService {
       'STORY_APPROVED_EMAGAZINE',
       `Congratulations! Your submission "${storyTitle}" has been approved for the AKAM Magazine edition.`,
       storyId,
+      undefined,
+      true,
     );
   }
 
@@ -676,6 +678,8 @@ export class NotificationsService {
       'STORY_PUBLISHED_EMAGAZINE',
       `Congratulations! Your submission "${storyTitle}" has been officially published in the AKAM Magazine edition!`,
       storyId,
+      undefined,
+      true,
     );
   }
 
@@ -685,24 +689,34 @@ export class NotificationsService {
       'STORY_APPROVED',
       `Congratulations! Your story "${storyTitle}" has been approved and published.`,
       storyId,
+      undefined,
+      true,
     );
   }
 
-  async notifyAuthorOfRejection(authorId: string, storyTitle: string, storyId: string, note?: string): Promise<void> {
-    const isUnpublish = note?.toLowerCase().includes('unpublish') || note?.toLowerCase() === 'unpublish';
-    const hasReason = note && note.toLowerCase() !== 'unpublish';
-    const msg = isUnpublish && !hasReason
-      ? `Your story "${storyTitle}" has been unpublished from the public catalog by the editorial team.`
-      : isUnpublish || (note && hasReason)
-        ? `Your story "${storyTitle}" has been unpublished from the public catalog. Reason: "${hasReason ? note : note}"`
-        : note
-          ? `Your story "${storyTitle}" was rejected with note: "${note}"`
-          : `Your story "${storyTitle}" was rejected by editorial.`;
+  async notifyAuthorOfRejection(
+    authorId: string,
+    storyTitle: string,
+    storyId: string,
+    note?: string,
+    isUnpublish = false,
+  ): Promise<void> {
+    const trimmedNote = note?.trim();
+    const hasReason = Boolean(trimmedNote && trimmedNote.toLowerCase() !== 'unpublish');
+    const msg = isUnpublish
+      ? hasReason
+        ? `Your story "${storyTitle}" has been unpublished from the public catalog. Reason: "${trimmedNote}"`
+        : `Your story "${storyTitle}" has been unpublished from the public catalog by the editorial team.`
+      : hasReason
+        ? `Your story "${storyTitle}" was rejected with note: "${trimmedNote}"`
+        : `Your story "${storyTitle}" was rejected by editorial.`;
     await this.createNotification(
       authorId,
       'STORY_REJECTED',
       msg,
       storyId,
+      undefined,
+      true,
     );
   }
 
@@ -731,6 +745,7 @@ export class NotificationsService {
     durationMonths: number,
     isStudent: boolean,
     endDate?: string | Date | null,
+    skipAuditLog = false,
   ): Promise<void> {
     const durationText = `${durationMonths} Month${durationMonths === 1 ? '' : 's'}`;
     let validityText = '';
@@ -753,7 +768,7 @@ export class NotificationsService {
 
     const message = `🎉 Your ${planName} is active for ${durationText}${validityText}.`;
 
-    await this.createNotification(userId, 'SUBSCRIPTION_GRANTED', message);
+    await this.createNotification(userId, 'SUBSCRIPTION_GRANTED', message, undefined, undefined, skipAuditLog);
   }
 
   async notifyStudentApplicationApproved(
@@ -774,17 +789,17 @@ export class NotificationsService {
       }
     }
     const message = `🎓 Congratulations! Your Student Scholar Pass application has been approved${validityText}. You have full complimentary access to the digital catalog.`;
-    await this.createNotification(userId, 'STUDENT_APPLICATION_APPROVED', message);
+    await this.createNotification(userId, 'STUDENT_APPLICATION_APPROVED', message, undefined, undefined, true);
   }
 
   async notifyStudentApplicationRejected(userId: string, reason?: string): Promise<void> {
     const reasonText = reason?.trim() ? ` Reason: "${reason.trim()}"` : '';
     const message = `Your Student Scholar Pass application was not approved by the editorial team.${reasonText} You can review guidelines and resubmit with updated credentials.`;
-    await this.createNotification(userId, 'STUDENT_APPLICATION_REJECTED', message);
+    await this.createNotification(userId, 'STUDENT_APPLICATION_REJECTED', message, undefined, undefined, true);
   }
 
   async notifySubscriptionCancelled(userId: string): Promise<void> {
     const message = `Your Akam Digital subscription pass has been cancelled.`;
-    await this.createNotification(userId, 'SUBSCRIPTION_CANCELLED', message);
+    await this.createNotification(userId, 'SUBSCRIPTION_CANCELLED', message, undefined, undefined, true);
   }
 }

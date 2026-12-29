@@ -436,7 +436,7 @@ export class SubscriptionService {
     // Send in-app notification to the user
     if (sub && user.id) {
       try {
-        await this.notificationsService.notifySubscriptionGranted(user.id, months, isStudent, sub.endDate);
+        await this.notificationsService.notifySubscriptionGranted(user.id, months, isStudent, sub.endDate, true);
       } catch (notifErr: any) {
         this.logger.warn(`Failed to dispatch in-app notification to user: ${notifErr.message}`);
       }
