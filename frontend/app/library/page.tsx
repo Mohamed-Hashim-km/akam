@@ -483,9 +483,14 @@ export default function LibraryPage() {
                 return (
                   <div
                     key={item.id || item.storyId}
-                    className="bg-white border border-gray-200 rounded-[20px] p-2.5 sm:p-3 flex flex-col justify-between hover:border-gray-400 transition-all duration-200 group shadow-2xs hover:shadow-xs min-w-0 overflow-hidden"
+                    className="relative bg-white border border-gray-200 rounded-[20px] p-2.5 sm:p-3 flex flex-col justify-between hover:border-gray-400 transition-all duration-200 group shadow-2xs hover:shadow-xs min-w-0 overflow-hidden cursor-pointer"
                   >
-                    <div className="min-w-0">
+                    <Link
+                      href={`/works/${targetSlugOrId}`}
+                      aria-label={item.title}
+                      className="absolute inset-0 z-0 rounded-[20px] focus:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
+                    />
+                    <div className="min-w-0 relative z-10 pointer-events-none">
                       {/* Media Cover Image & Type Badges */}
                       <div className="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-gray-100 mb-2.5">
                         <Image
@@ -529,7 +534,7 @@ export default function LibraryPage() {
                             }
                             title="Remove bookmark"
                             aria-label="Remove bookmark"
-                            className="absolute top-2 right-2 z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/95 flex items-center justify-center text-rose-600 hover:bg-rose-50 transition-all cursor-pointer shadow-xs shrink-0"
+                            className="absolute top-2 right-2 z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/95 flex items-center justify-center text-rose-600 hover:bg-rose-50 transition-all cursor-pointer pointer-events-auto shadow-xs shrink-0"
                           >
                             <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
@@ -591,7 +596,7 @@ export default function LibraryPage() {
                     </div>
 
                     {/* Date & Action CTA */}
-                    <div className="pt-2.5 border-t border-gray-100 flex flex-col gap-2 min-w-0">
+                    <div className="relative z-10 pointer-events-none pt-2.5 border-t border-gray-100 flex flex-col gap-2 min-w-0">
                       <span className="text-[10px] sm:text-[11px] text-gray-400 truncate">
                         {item.savedAt
                           ? `Saved ${new Date(item.savedAt).toLocaleDateString()}`
@@ -600,10 +605,11 @@ export default function LibraryPage() {
                           : "AKAM Digital"}
                       </span>
 
-                      <Link href={`/works/${targetSlugOrId}`} className="w-full block">
+                      <div className="w-full block" aria-hidden="true">
                         <Button
                           variant="primary"
                           size="sm"
+                          tabIndex={-1}
                           icon={
                             isPainting ? (
                               <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
@@ -614,7 +620,7 @@ export default function LibraryPage() {
                             )
                           }
                           iconPosition="right"
-                          className="w-full justify-center text-[11px] sm:text-xs font-semibold py-1.5 px-2.5 sm:px-3.5 shadow-xs cursor-pointer rounded-full whitespace-nowrap"
+                          className="w-full justify-center text-[11px] sm:text-xs font-semibold py-1.5 px-2.5 sm:px-3.5 shadow-xs rounded-full whitespace-nowrap"
                         >
                           {isPainting ? (
                             <>
@@ -635,7 +641,7 @@ export default function LibraryPage() {
                             </>
                           )}
                         </Button>
-                      </Link>
+                      </div>
                     </div>
                   </div>
                 );
