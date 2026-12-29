@@ -33,7 +33,7 @@ async function getMasikaPageData() {
   const [latestRes, editionsRes, artistsRes] = await Promise.allSettled([
     fetch(`${API_BASE_URL}/editions?page=1&limit=1`, FETCH_OPTS(["editions"])),
     fetch(`${API_BASE_URL}/editions?page=1&limit=10`, FETCH_OPTS(["editions"])),
-    fetch(`${API_BASE_URL}/users/public-authors?page=1&limit=4&featured=true`, FETCH_OPTS(["authors"])),
+    fetch(`${API_BASE_URL}/users/featured?page=1&limit=5`, FETCH_OPTS(["authors"])),
   ]);
 
   let latestEdition: EditionItem | null = null;

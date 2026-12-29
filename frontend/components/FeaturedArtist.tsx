@@ -112,7 +112,8 @@ export const FeaturedArtist: React.FC<FeaturedArtistProps> = ({
             setDisplayArtists(mapped);
             setHasMore(meta.hasMore ?? false);
           } else {
-            if (!propArtists) setDisplayArtists([]);
+            inMemoryFeaturedAuthorsCache = [];
+            setDisplayArtists([]);
             setHasMore(false);
           }
         }

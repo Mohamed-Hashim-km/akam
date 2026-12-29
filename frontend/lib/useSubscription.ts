@@ -62,21 +62,23 @@ function readFromLocalStorage(): Omit<SubscriptionState, "isLoading"> {
 }
 
 export function useSubscription(): SubscriptionState & {
-  refreshSubscription: () => Promise<void>;
+  refreshSubscription: (silent?: boolean) => Promise<void>;
 } {
   const [state, setState] = useState<Omit<SubscriptionState, "isLoading">>(
     readFromLocalStorage,
   );
   const [isLoading, setIsLoading] = useState(false);
 
-  const refreshSubscription = useCallback(async () => {
+  const refreshSubscription = useCallback(async (silent = false) => {
     const token =
       typeof window !== "undefined" ? localStorage.getItem("akam_token") : null;
     if (!token) {
       setState(readFromLocalStorage());
       return;
     }
-    setIsLoading(true);
+    if (!silent) {
+      setIsLoading(true);
+    }
     try {
       const res = await apiFetch(`${API_BASE_URL}/subscription/me`);
       if (res.ok) {
@@ -136,37 +138,42 @@ export function useSubscription(): SubscriptionState & {
       // Fallback to localStorage if server unreachable
       setState(readFromLocalStorage());
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
-  // 1. Re-validate in background on mount if logged in
+  // 1. Re-validate silently in background on mount if logged in
   useEffect(() => {
     const token =
       typeof window !== "undefined" ? localStorage.getItem("akam_token") : null;
     if (token) {
-      refreshSubscription();
+      refreshSubscription(true);
     }
   }, [refreshSubscription]);
 
   // 2. Sync state on akam_user_updated & akam_subscription_refresh events
   useEffect(() => {
     const sync = () => setState(readFromLocalStorage());
+    const handleRefreshEvent = () => {
+      void refreshSubscription(true);
+    };
     window.addEventListener("akam_user_updated", sync);
-    window.addEventListener("akam_subscription_refresh", refreshSubscription);
+    window.addEventListener("akam_subscription_refresh", handleRefreshEvent);
     return () => {
       window.removeEventListener("akam_user_updated", sync);
-      window.removeEventListener("akam_subscription_refresh", refreshSubscription);
+      window.removeEventListener("akam_subscription_refresh", handleRefreshEvent);
     };
   }, [refreshSubscription]);
 
-  // 3. Auto-sync on window focus / tab visibility (when admin grants pass or user returns to tab)
+  // 3. Auto-sync silently on window focus / tab visibility (when admin grants pass or user returns to tab)
   useEffect(() => {
     const handleRevalidate = () => {
       const token =
         typeof window !== "undefined" ? localStorage.getItem("akam_token") : null;
       if (token) {
-        refreshSubscription();
+        refreshSubscription(true);
       }
     };
 
