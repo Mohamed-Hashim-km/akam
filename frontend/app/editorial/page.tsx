@@ -6133,9 +6133,13 @@ function EditorialDashboardContent() {
                                 </span>
 
                                 <span className="text-[11px] text-gray-400 font-medium">
-                                  {new Date(item.createdAt).toLocaleString(undefined, {
-                                    dateStyle: "medium",
-                                    timeStyle: "short",
+                                  {new Date(item.createdAt).toLocaleString("en-IN", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                    hour12: true,
                                   })}
                                 </span>
                               </div>
