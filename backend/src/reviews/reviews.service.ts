@@ -130,7 +130,7 @@ export class ReviewsService implements OnModuleInit {
     };
   }
 
-  async create(dto: CreateReviewDto): Promise<ReviewItem> {
+  async create(dto: CreateReviewDto, actorId?: string): Promise<ReviewItem> {
     const id = `rev-${Date.now()}`;
     const isPublished = dto.isPublished ?? true;
     const sortOrder = dto.sortOrder ?? 0;
@@ -152,6 +152,7 @@ export class ReviewsService implements OnModuleInit {
 
     if (row) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'REVIEW_CREATED',
         category: 'EDITORIAL',
         message: `Created reader review from "${row.name}"`,
@@ -163,7 +164,7 @@ export class ReviewsService implements OnModuleInit {
     return row!;
   }
 
-  async update(id: string, dto: UpdateReviewDto): Promise<ReviewItem> {
+  async update(id: string, dto: UpdateReviewDto, actorId?: string): Promise<ReviewItem> {
     const existing = await this.findOne(id);
 
     if (dto.image !== undefined && dto.image !== existing.image && existing.image) {
@@ -187,6 +188,7 @@ export class ReviewsService implements OnModuleInit {
 
     if (row) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'REVIEW_UPDATED',
         category: 'EDITORIAL',
         message: `Updated reader review from "${row.name}"`,
@@ -198,7 +200,7 @@ export class ReviewsService implements OnModuleInit {
     return row!;
   }
 
-  async togglePublish(id: string): Promise<ReviewItem> {
+  async togglePublish(id: string, actorId?: string): Promise<ReviewItem> {
     const existing = await this.findOne(id);
     const updatedStatus = !existing.isPublished;
 
@@ -212,6 +214,7 @@ export class ReviewsService implements OnModuleInit {
 
     if (row) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'REVIEW_TOGGLE_PUBLISH',
         category: 'EDITORIAL',
         message: `${row.isPublished ? 'Published' : 'Unpublished'} reader review from "${row.name}"`,
@@ -223,7 +226,7 @@ export class ReviewsService implements OnModuleInit {
     return row!;
   }
 
-  async remove(id: string) {
+  async remove(id: string, actorId?: string) {
     const existing = await this.findOne(id);
     if (existing.image) {
       this.uploadsService.deleteFileByUrl(existing.image);
@@ -232,6 +235,7 @@ export class ReviewsService implements OnModuleInit {
     await this.prisma.execute(`DELETE FROM "review" WHERE id = $1`, [id]);
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'REVIEW_DELETED',
       category: 'EDITORIAL',
       message: `Deleted reader review from "${existing.name}"`,

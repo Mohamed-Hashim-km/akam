@@ -18,6 +18,8 @@ import { UpdateReviewDto } from './dto/update-review.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 
 @ApiTags('Reviews')
 @Controller()
@@ -48,8 +50,8 @@ export class ReviewsController {
   @Roles('EDITOR', 'ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a new reader review/testimonial' })
-  async createReview(@Body() dto: CreateReviewDto) {
-    return this.reviewsService.create(dto);
+  async createReview(@Body() dto: CreateReviewDto, @CurrentUser() actor: AuthUser) {
+    return this.reviewsService.create(dto, actor?.id);
   }
 
   @Patch('editorial/reviews/:id')
@@ -60,8 +62,9 @@ export class ReviewsController {
   async updateReview(
     @Param('id') id: string,
     @Body() dto: UpdateReviewDto,
+    @CurrentUser() actor: AuthUser,
   ) {
-    return this.reviewsService.update(id, dto);
+    return this.reviewsService.update(id, dto, actor?.id);
   }
 
   @Patch('editorial/reviews/:id/toggle-publish')
@@ -69,8 +72,8 @@ export class ReviewsController {
   @Roles('EDITOR', 'ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Toggle published status of a reader review' })
-  async togglePublishReview(@Param('id') id: string) {
-    return this.reviewsService.togglePublish(id);
+  async togglePublishReview(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.reviewsService.togglePublish(id, actor?.id);
   }
 
   @Delete('editorial/reviews/:id')
@@ -78,7 +81,7 @@ export class ReviewsController {
   @Roles('EDITOR', 'ADMIN')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a reader review' })
-  async deleteReview(@Param('id') id: string) {
-    return this.reviewsService.remove(id);
+  async deleteReview(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.reviewsService.remove(id, actor?.id);
   }
 }

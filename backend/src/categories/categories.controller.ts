@@ -4,6 +4,8 @@ import { CreateCategoryDto } from './dto/create-category.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 
 @Controller('categories')
 export class CategoriesController {
@@ -23,14 +25,14 @@ export class CategoriesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @Post()
-  async create(@Body() dto: CreateCategoryDto) {
-    return this.categoriesService.create(dto);
+  async create(@Body() dto: CreateCategoryDto, @CurrentUser() actor: AuthUser) {
+    return this.categoriesService.create(dto, actor?.id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @Delete(':id')
-  async remove(@Param('id') id: string) {
-    return this.categoriesService.remove(id);
+  async remove(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.categoriesService.remove(id, actor?.id);
   }
 }

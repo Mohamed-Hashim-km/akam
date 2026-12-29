@@ -126,25 +126,25 @@ export class UsersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: '[Editor/Admin] Update user role' })
-  async updateRole(@Param('id') id: string, @Body('role') role: string) {
-    return this.usersService.updateRole(id, role);
+  async updateRole(@Param('id') id: string, @Body('role') role: string, @CurrentUser() actor: AuthUser) {
+    return this.usersService.updateRole(id, role, actor?.id);
   }
 
   @Patch(':id/toggle-featured')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: '[Editor/Admin] Toggle user Masika featured author status' })
-  async toggleFeatured(@Param('id') id: string) {
-    return this.usersService.toggleFeatured(id);
+  async toggleFeatured(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.usersService.toggleFeatured(id, actor?.id);
   }
 
   @Patch(':id/sort-order')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: '[Editor/Admin] Update user priority sort order' })
-  async updateSortOrder(@Param('id') id: string, @Body('sortOrder') sortOrder: number) {
+  async updateSortOrder(@Param('id') id: string, @Body('sortOrder') sortOrder: number, @CurrentUser() actor: AuthUser) {
     const val = typeof sortOrder === 'number' ? sortOrder : parseInt(sortOrder || '0', 10);
-    return this.usersService.updateSortOrder(id, isNaN(val) ? 0 : val);
+    return this.usersService.updateSortOrder(id, isNaN(val) ? 0 : val, actor?.id);
   }
 
   @Patch(':id/toggle-shadow-ban')
@@ -159,24 +159,24 @@ export class UsersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: '[Editor/Admin] Create or elevate user as Author' })
-  async createAuthor(@Body() dto: CreateAuthorDto) {
-    return this.usersService.createAuthorByAdmin(dto);
+  async createAuthor(@Body() dto: CreateAuthorDto, @CurrentUser() actor: AuthUser) {
+    return this.usersService.createAuthorByAdmin(dto, actor?.id);
   }
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: '[Editor/Admin] Update user or author details' })
-  async updateUser(@Param('id') id: string, @Body() dto: UpdateUserDto) {
-    return this.usersService.updateUser(id, dto);
+  async updateUser(@Param('id') id: string, @Body() dto: UpdateUserDto, @CurrentUser() actor: AuthUser) {
+    return this.usersService.updateUser(id, dto, actor?.id);
   }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: '[Editor/Admin] Delete user or author account and cleanup files' })
-  async deleteUser(@Param('id') id: string) {
-    return this.usersService.deleteUser(id);
+  async deleteUser(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.usersService.deleteUser(id, actor?.id);
   }
 }
 

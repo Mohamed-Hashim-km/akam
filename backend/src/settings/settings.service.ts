@@ -62,7 +62,7 @@ export class SettingsService {
     };
   }
 
-  async updateEditorsNote(dto: UpdateEditorsNoteDto): Promise<EditorsNoteValue> {
+  async updateEditorsNote(dto: UpdateEditorsNoteDto, actorId?: string): Promise<EditorsNoteValue> {
     const current = await this.getEditorsNote();
     const updated: EditorsNoteValue = {
       title: dto.title !== undefined ? dto.title : current.title,
@@ -79,6 +79,7 @@ export class SettingsService {
     );
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'EDITORS_NOTE_UPDATED',
       category: 'EDITORIAL',
       message: `Updated Home Page Editor's Note: "${updated.title}"`,
@@ -293,6 +294,7 @@ export class SettingsService {
   async grantStudentPassDirectly(
     dto: GrantStudentPassDto,
     reviewerName?: string,
+    actorId?: string,
   ): Promise<StudentApplicationRecord> {
     const list = await this.getStudentApplications();
     const refId =
@@ -355,7 +357,7 @@ export class SettingsService {
 
     try {
       await this.notificationsService.recordEditorialAuditLog({
-        userId: null,
+        userId: actorId ?? null,
         type: 'STUDENT_PASS_GRANTED',
         category: 'STUDENT_PASS',
         message: `Editorial team granted direct Student Scholar Pass to ${newRecord.fullName} (${newRecord.email})`,
@@ -377,6 +379,7 @@ export class SettingsService {
     reviewNotes?: string,
     reviewedBy?: string,
     endDate?: string,
+    actorId?: string,
   ): Promise<StudentApplicationRecord | null> {
     const list = await this.getStudentApplications();
     const index = list.findIndex((item) => item.referenceId === refId || item.id === refId);
@@ -442,7 +445,7 @@ export class SettingsService {
 
     try {
       await this.notificationsService.recordEditorialAuditLog({
-        userId: null,
+        userId: actorId ?? null,
         type: status === 'APPROVED' ? 'STUDENT_APPLICATION_APPROVED' : status === 'REJECTED' ? 'STUDENT_APPLICATION_REJECTED' : 'STUDENT_APPLICATION_UPDATED',
         category: 'STUDENT_PASS',
         message: `Student scholar pass application for ${updated.fullName || updated.email} was marked as ${status}${reviewedBy ? ` by ${reviewedBy}` : ''}`,
@@ -533,7 +536,7 @@ export class SettingsService {
     }
   }
 
-  async deleteStudentApplication(refId: string): Promise<boolean> {
+  async deleteStudentApplication(refId: string, actorId?: string): Promise<boolean> {
     const cleanId = (refId || '').trim().toLowerCase();
     const list = await this.getStudentApplications();
     const target = list.find(
@@ -558,6 +561,7 @@ export class SettingsService {
     }
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'STUDENT_APPLICATION_DELETED',
       category: 'STUDENT_PASS',
       message: `Deleted student verification record for "${target?.fullName || target?.email || refId}"`,

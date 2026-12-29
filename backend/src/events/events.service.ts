@@ -898,7 +898,7 @@ export class EventsService {
     return row;
   }
 
-  async create(dto: CreateEventDto): Promise<EventItem> {
+  async create(dto: CreateEventDto, actorId?: string): Promise<EventItem> {
     const id = `evt-${Date.now()}`;
     const isPublished = dto.isPublished ?? true;
     const isPaid = Boolean(dto.isPaid);
@@ -949,6 +949,7 @@ export class EventsService {
 
     if (row) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'EVENT_CREATED',
         category: 'EDITORIAL',
         message: `Created event: "${row.title}" (${row.type})`,
@@ -960,7 +961,7 @@ export class EventsService {
     return row!;
   }
 
-  async update(id: string, dto: UpdateEventDto): Promise<EventItem> {
+  async update(id: string, dto: UpdateEventDto, actorId?: string): Promise<EventItem> {
     const existing = await this.findOne(id);
 
     const type = dto.type ?? existing.type;
@@ -1031,6 +1032,7 @@ export class EventsService {
 
     if (row) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'EVENT_UPDATED',
         category: 'EDITORIAL',
         message: `Updated event: "${row.title}"`,
@@ -1042,7 +1044,7 @@ export class EventsService {
     return row!;
   }
 
-  async remove(id: string) {
+  async remove(id: string, actorId?: string) {
     const existing = await this.findOne(id);
     if (existing.imageSrc) {
       this.uploadsService.deleteFileByUrl(existing.imageSrc);
@@ -1051,6 +1053,7 @@ export class EventsService {
     this.revalidateService.revalidate('events', '/events');
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'EVENT_DELETED',
       category: 'EDITORIAL',
       message: `Deleted event: "${existing.title}"`,
@@ -1061,7 +1064,7 @@ export class EventsService {
     return { success: true, message: 'Event deleted successfully' };
   }
 
-  async togglePublish(id: string): Promise<EventItem> {
+  async togglePublish(id: string, actorId?: string): Promise<EventItem> {
     const existing = await this.findOne(id);
     const updatedStatus = !existing.isPublished;
 
@@ -1077,6 +1080,7 @@ export class EventsService {
 
     if (row) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'EVENT_TOGGLE_PUBLISH',
         category: 'EDITORIAL',
         message: `${row.isPublished ? 'Published' : 'Unpublished'} event: "${row.title}"`,

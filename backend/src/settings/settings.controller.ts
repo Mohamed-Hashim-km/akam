@@ -16,6 +16,8 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 import { SettingsService } from './settings.service.js';
 import { UpdateEditorsNoteDto } from './dto/update-editors-note.dto.js';
 import { CreateStudentApplicationDto, GrantStudentPassDto } from './dto/create-student-application.dto.js';
@@ -38,8 +40,8 @@ export class SettingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: '[Editor] Update Editor Note content and image' })
-  async updateEditorsNote(@Body() dto: UpdateEditorsNoteDto) {
-    return this.settingsService.updateEditorsNote(dto);
+  async updateEditorsNote(@Body() dto: UpdateEditorsNoteDto, @CurrentUser() actor: AuthUser) {
+    return this.settingsService.updateEditorsNote(dto, actor?.id);
   }
 
   // ─── Student Verification Endpoints ──────────────────────────────────────────
@@ -62,6 +64,9 @@ export class SettingsController {
   }
 
   @Get('editorial/student-verifications')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: 'List all student verification applications for editorial review with pagination and filtering' })
   async getStudentApplications(
     @Query('page') page?: string,
@@ -79,19 +84,27 @@ export class SettingsController {
 
   @Post('editorial/student-verifications/grant')
   @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: 'Directly grant an approved student scholar pass (Editorial)' })
   async grantStudentPassDirectly(
     @Body() dto: GrantStudentPassDto,
+    @CurrentUser() actor: AuthUser,
   ) {
-    return this.settingsService.grantStudentPassDirectly(dto, dto.reviewedBy);
+    return this.settingsService.grantStudentPassDirectly(dto, dto.reviewedBy, actor?.id);
   }
 
   @Patch('editorial/student-verifications/:id/status')
   @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: 'Approve or reject a student verification application' })
   async updateStudentApplicationStatus(
     @Param('id') id: string,
     @Body() dto: UpdateStudentStatusDto,
+    @CurrentUser() actor: AuthUser,
   ) {
     return this.settingsService.updateStudentApplicationStatus(
       id,
@@ -99,14 +112,18 @@ export class SettingsController {
       dto.reviewNotes,
       dto.reviewedBy,
       dto.endDate,
+      actor?.id,
     );
   }
 
   @Delete('editorial/student-verifications/:id')
   @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: 'Delete a student application record' })
-  async deleteStudentApplication(@Param('id') id: string) {
-    return this.settingsService.deleteStudentApplication(id);
+  async deleteStudentApplication(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.settingsService.deleteStudentApplication(id, actor?.id);
   }
 }
 

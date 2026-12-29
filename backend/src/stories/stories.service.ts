@@ -850,7 +850,7 @@ export class StoriesService {
     return { success: true };
   }
 
-  async toggleFeatured(id: string) {
+  async toggleFeatured(id: string, actorId?: string) {
     const story = await this.prisma.queryOne<{ id: string; title: string; isFeatured: boolean | null }>(
       `SELECT id, title, "isFeatured" FROM story WHERE id = $1`,
       [id],
@@ -865,6 +865,7 @@ export class StoriesService {
 
     if (updated) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'STORY_FEATURED_TOGGLED',
         category: 'EDITORIAL',
         message: `${newStatus ? 'Featured' : 'Unfeatured'} story: "${updated.title || id}" in catalog`,

@@ -249,7 +249,7 @@ export class EditionsService {
     throw new NotFoundException('Edition PDF file not found on disk or remote storage');
   }
 
-  async create(dto: CreateEditionDto) {
+  async create(dto: CreateEditionDto, actorId?: string) {
     const id = randomUUID();
     const isPublished = dto.isPublished !== undefined ? dto.isPublished : true;
     const sortOrder = dto.sortOrder !== undefined ? dto.sortOrder : 0;
@@ -271,6 +271,7 @@ export class EditionsService {
 
     if (result) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'EDITION_CREATED',
         category: 'APPROVALS',
         message: `Created magazine issue: "${result.title}"`,
@@ -282,7 +283,7 @@ export class EditionsService {
     return result;
   }
 
-  async update(id: string, dto: UpdateEditionDto) {
+  async update(id: string, dto: UpdateEditionDto, actorId?: string) {
     const existing = await this.findOne(id, undefined, undefined, true);
     const title = dto.title ?? existing.title;
     const pdfUrl = dto.pdfUrl ?? existing.pdfUrl;
@@ -309,6 +310,7 @@ export class EditionsService {
 
     if (result) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'EDITION_UPDATED',
         category: 'EDITORIAL',
         message: `Updated magazine issue: "${result.title}"`,
@@ -320,7 +322,7 @@ export class EditionsService {
     return result;
   }
 
-  async togglePublish(id: string) {
+  async togglePublish(id: string, actorId?: string) {
     const existing = await this.findOne(id, undefined, undefined, true);
     const sql = `
       UPDATE "edition"
@@ -333,6 +335,7 @@ export class EditionsService {
 
     if (result) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'EDITION_TOGGLE_PUBLISH',
         category: 'APPROVALS',
         message: `${result.isPublished ? 'Published' : 'Unpublished'} magazine issue: "${result.title}"`,
@@ -344,7 +347,7 @@ export class EditionsService {
     return result;
   }
 
-  async remove(id: string) {
+  async remove(id: string, actorId?: string) {
     const existing = await this.findOne(id, undefined, undefined, true);
     if (existing.pdfUrl) {
       this.uploadsService.deleteFileByUrl(existing.pdfUrl);
@@ -356,6 +359,7 @@ export class EditionsService {
     this.revalidateService.revalidate('editions', '/emagazine');
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'EDITION_DELETED',
       category: 'EDITORIAL',
       message: `Deleted magazine issue: "${existing.title}"`,

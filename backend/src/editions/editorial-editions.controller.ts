@@ -16,6 +16,8 @@ import { UpdateEditionDto } from './dto/update-edition.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 
 @ApiTags('Editorial Editions')
 @ApiBearerAuth()
@@ -44,25 +46,25 @@ export class EditorialEditionsController {
 
   @Post()
   @ApiOperation({ summary: 'Create a new edition' })
-  create(@Body() dto: CreateEditionDto) {
-    return this.editionsService.create(dto);
+  create(@Body() dto: CreateEditionDto, @CurrentUser() actor: AuthUser) {
+    return this.editionsService.create(dto, actor?.id);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update an edition' })
-  update(@Param('id') id: string, @Body() dto: UpdateEditionDto) {
-    return this.editionsService.update(id, dto);
+  update(@Param('id') id: string, @Body() dto: UpdateEditionDto, @CurrentUser() actor: AuthUser) {
+    return this.editionsService.update(id, dto, actor?.id);
   }
 
   @Patch(':id/toggle-publish')
   @ApiOperation({ summary: 'Toggle published status of an edition' })
-  togglePublish(@Param('id') id: string) {
-    return this.editionsService.togglePublish(id);
+  togglePublish(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.editionsService.togglePublish(id, actor?.id);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete an edition' })
-  remove(@Param('id') id: string) {
-    return this.editionsService.remove(id);
+  remove(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.editionsService.remove(id, actor?.id);
   }
 }

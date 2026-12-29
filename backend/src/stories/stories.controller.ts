@@ -220,8 +220,8 @@ export class StoriesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
   @ApiOperation({ summary: '[Editor/Admin] Toggle story featured status' })
-  async toggleFeatured(@Param('id') id: string) {
-    return this.storiesService.toggleFeatured(id);
+  async toggleFeatured(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.storiesService.toggleFeatured(id, user?.id);
   }
 
   @Patch(':id/toggle-comments')

@@ -276,7 +276,7 @@ export class UsersService {
     };
   }
 
-  async toggleFeatured(id: string): Promise<UserRow> {
+  async toggleFeatured(id: string, actorId?: string): Promise<UserRow> {
     const existing = await this.findById(id);
     if (existing.role !== 'AUTHOR') {
       throw new BadRequestException('Featured status can only be set for authors');
@@ -292,12 +292,14 @@ export class UsersService {
     this.revalidateService.revalidate('authors', '/about');
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       targetUserId: id,
       type: 'USER_FEATURED_TOGGLED',
       category: 'EDITORIAL',
       message: `${newStatus ? 'Featured' : 'Unfeatured'} author "${user.name || user.email}" in platform roster`,
       entityId: id,
       entityType: 'USER',
+      details: { targetName: user.name || user.email, targetEmail: user.email, targetRole: user.role },
     });
 
     return user;
@@ -342,7 +344,7 @@ export class UsersService {
     }
   }
 
-  async updateSortOrder(id: string, sortOrder: number): Promise<UserRow> {
+  async updateSortOrder(id: string, sortOrder: number, actorId?: string): Promise<UserRow> {
     const existing = await this.findById(id);
     if (existing.role !== 'AUTHOR') {
       throw new BadRequestException('Priority order can only be set for authors');
@@ -364,12 +366,14 @@ export class UsersService {
     this.revalidateService.revalidate('authors', '/about');
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       targetUserId: id,
       type: 'USER_SORT_ORDER_UPDATED',
       category: 'EDITORIAL',
       message: `Updated priority sort order for author "${user.name || user.email}" to #${safeSortOrder}`,
       entityId: id,
       entityType: 'USER',
+      details: { targetName: user.name || user.email, targetEmail: user.email, targetRole: user.role, sortOrder: safeSortOrder },
     });
 
     return user;
@@ -442,11 +446,17 @@ export class UsersService {
     return user!;
   }
 
-  async updateRole(id: string, newRole: string): Promise<UserRow> {
+  async updateRole(id: string, newRole: string, actorId?: string): Promise<UserRow> {
     const validRoles = ['READER', 'AUTHOR', 'EDITOR', 'MODERATOR'];
     if (!validRoles.includes(newRole)) {
       throw new BadRequestException(`Invalid role: ${newRole}`);
     }
+    const previous = await this.prisma.queryOne<{ role: string }>(
+      `SELECT role FROM "user" WHERE id = $1`,
+      [id],
+    );
+    if (!previous) throw new NotFoundException('User not found');
+
     const user = await this.prisma.queryOne<UserRow>(
       `UPDATE "user"
        SET role = $1::"Role",
@@ -460,21 +470,29 @@ export class UsersService {
     if (!user) throw new NotFoundException('User not found');
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       targetUserId: id,
       type: 'USER_ROLE_UPDATED',
       category: 'EDITORIAL',
-      message: `Updated role for "${user.name || user.email}" to ${newRole}`,
+      message: `Updated role for "${user.name || user.email}" from ${previous.role} to ${newRole}`,
       entityId: id,
       entityType: 'USER',
+      details: {
+        previousRole: previous.role,
+        newRole,
+        targetName: user.name || user.email,
+        targetEmail: user.email,
+        targetRole: newRole,
+      },
     });
 
     return user;
   }
 
-  async createAuthorByAdmin(dto: any): Promise<UserRow> {
+  async createAuthorByAdmin(dto: any, actorId?: string): Promise<UserRow> {
     const emailVal = dto.email.toLowerCase().trim();
     const existing = await this.prisma.queryOne<UserRow>(
-      `SELECT id, "avatarUrl" FROM "user" WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+      `SELECT id, "avatarUrl", role FROM "user" WHERE LOWER(email) = LOWER($1) LIMIT 1`,
       [emailVal],
     );
 
@@ -504,13 +522,21 @@ export class UsersService {
       );
       this.revalidateService.revalidate('authors', '/about');
 
+      const roleChangeNote = existing.role && existing.role !== 'AUTHOR' ? ` (role changed from ${existing.role} to AUTHOR)` : '';
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         targetUserId: existing.id,
         type: 'AUTHOR_CREATED',
         category: 'EDITORIAL',
-        message: `Registered platform author: "${updated!.name || updated!.email}"`,
+        message: `Registered platform author: "${updated!.name || updated!.email}"${roleChangeNote}`,
         entityId: existing.id,
         entityType: 'USER',
+        details: {
+          previousRole: existing.role,
+          targetName: updated!.name || updated!.email,
+          targetEmail: updated!.email,
+          targetRole: 'AUTHOR',
+        },
       });
 
       return updated!;
@@ -540,19 +566,25 @@ export class UsersService {
 
     if (user) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         targetUserId: user.id,
         type: 'AUTHOR_CREATED',
         category: 'EDITORIAL',
         message: `Registered new author: "${user.name || user.email}"`,
         entityId: user.id,
         entityType: 'USER',
+        details: {
+          targetName: user.name || user.email,
+          targetEmail: user.email,
+          targetRole: 'AUTHOR',
+        },
       });
     }
 
     return user!;
   }
 
-  async updateUser(id: string, dto: UpdateUserDto): Promise<UserRow> {
+  async updateUser(id: string, dto: UpdateUserDto, actorId?: string): Promise<UserRow> {
     const existing = await this.findById(id);
 
     if (dto.email && dto.email.toLowerCase().trim() !== existing.email.toLowerCase().trim()) {
@@ -653,18 +685,24 @@ export class UsersService {
     this.revalidateService.revalidate('authors', '/about');
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       targetUserId: id,
       type: 'USER_PROFILE_UPDATED',
       category: 'EDITORIAL',
       message: `Updated profile details for "${user.name || user.email}"`,
       entityId: id,
       entityType: 'USER',
+      details: {
+        targetName: user.name || user.email,
+        targetEmail: user.email,
+        targetRole: user.role,
+      },
     });
 
     return user;
   }
 
-  async deleteUser(id: string) {
+  async deleteUser(id: string, actorId?: string) {
     const user = await this.findById(id);
     if (user.avatarUrl) {
       this.uploadsService.deleteFileByUrl(user.avatarUrl);
@@ -700,11 +738,17 @@ export class UsersService {
     this.revalidateService.revalidate('authors', '/about');
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'USER_DELETED',
       category: 'EDITORIAL',
       message: `Deleted platform user account: "${user.name || user.email}"`,
       entityId: id,
       entityType: 'USER',
+      details: {
+        targetName: user.name || user.email,
+        targetEmail: user.email,
+        targetRole: user.role,
+      },
     });
 
     return { success: true, message: 'User deleted successfully' };

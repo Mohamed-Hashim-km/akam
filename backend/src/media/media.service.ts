@@ -163,7 +163,7 @@ export class MediaService {
     return item;
   }
 
-  async create(dto: CreateMediaDto) {
+  async create(dto: CreateMediaDto, actorId?: string) {
     const id = randomUUID();
     const ytId = extractYouTubeId(dto.youtubeUrl);
     const isPublished = dto.isPublished !== undefined ? dto.isPublished : true;
@@ -194,6 +194,7 @@ export class MediaService {
 
     if (result) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'MEDIA_CREATED',
         category: 'EDITORIAL',
         message: `Created media video: "${result.title}"`,
@@ -205,7 +206,7 @@ export class MediaService {
     return result;
   }
 
-  async update(id: string, dto: UpdateMediaDto) {
+  async update(id: string, dto: UpdateMediaDto, actorId?: string) {
     const existing = await this.findOne(id);
     const title = dto.title ?? existing.title;
     const description = dto.description ?? existing.description;
@@ -241,6 +242,7 @@ export class MediaService {
 
     if (result) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'MEDIA_UPDATED',
         category: 'EDITORIAL',
         message: `Updated media video: "${result.title}"`,
@@ -252,7 +254,7 @@ export class MediaService {
     return result;
   }
 
-  async togglePublish(id: string) {
+  async togglePublish(id: string, actorId?: string) {
     const existing = await this.findOne(id);
     const newStatus = !existing.isPublished;
     const sql = `
@@ -266,6 +268,7 @@ export class MediaService {
 
     if (result) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'MEDIA_TOGGLE_PUBLISH',
         category: 'EDITORIAL',
         message: `${result.isPublished ? 'Published' : 'Unpublished'} media video: "${result.title}"`,
@@ -277,7 +280,7 @@ export class MediaService {
     return result;
   }
 
-  async toggleFeatured(id: string) {
+  async toggleFeatured(id: string, actorId?: string) {
     const existing = await this.findOne(id);
     const newStatus = !existing.isFeatured;
 
@@ -296,6 +299,7 @@ export class MediaService {
 
     if (result) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'MEDIA_TOGGLE_FEATURED',
         category: 'EDITORIAL',
         message: `${result.isFeatured ? 'Featured' : 'Unfeatured'} media video: "${result.title}"`,
@@ -307,13 +311,14 @@ export class MediaService {
     return result;
   }
 
-  async remove(id: string) {
+  async remove(id: string, actorId?: string) {
     const existing = await this.findOne(id);
     const sql = `DELETE FROM "media_video" WHERE "id" = $1`;
     await this.prisma.query(sql, [id]);
     this.revalidateService.revalidate('media', '/media');
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'MEDIA_DELETED',
       category: 'EDITORIAL',
       message: `Deleted media video: "${existing.title}"`,

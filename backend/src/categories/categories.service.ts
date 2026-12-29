@@ -74,7 +74,7 @@ export class CategoriesService {
     };
   }
 
-  async create(dto: CreateCategoryDto): Promise<CategoryRow> {
+  async create(dto: CreateCategoryDto, actorId?: string): Promise<CategoryRow> {
     const existing = await this.prisma.queryOne<{ id: string }>(
       `SELECT id FROM category WHERE LOWER(name) = LOWER($1) LIMIT 1`,
       [dto.name.trim()],
@@ -92,6 +92,7 @@ export class CategoriesService {
 
     if (cat) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'CATEGORY_CREATED',
         category: 'EDITORIAL',
         message: `Created taxonomy category: "${cat.name}"`,
@@ -103,7 +104,7 @@ export class CategoriesService {
     return cat!;
   }
 
-  async remove(id: string): Promise<{ success: boolean }> {
+  async remove(id: string, actorId?: string): Promise<{ success: boolean }> {
     const existing = await this.prisma.queryOne<{ id: string; name: string }>(
       `SELECT id, name FROM category WHERE id = $1`,
       [id],
@@ -119,6 +120,7 @@ export class CategoriesService {
 
     if (count > 0) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'CATEGORY_DELETED',
         category: 'EDITORIAL',
         message: `Deleted taxonomy category: "${existing.name}"`,

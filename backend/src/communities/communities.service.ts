@@ -44,7 +44,7 @@ export class CommunitiesService {
     );
   }
 
-  async delete(slug: string): Promise<{ success: boolean }> {
+  async delete(slug: string, actorId?: string): Promise<{ success: boolean }> {
     const community = await this.prisma.queryOne<{ id: string; name: string }>(
       `SELECT id, name FROM community WHERE slug = $1`,
       [slug],
@@ -54,6 +54,7 @@ export class CommunitiesService {
     await this.prisma.execute(`DELETE FROM community WHERE id = $1`, [community.id]);
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'COMMUNITY_DELETED',
       category: 'EDITORIAL',
       message: `Deleted community: "${community.name || slug}"`,
@@ -140,7 +141,7 @@ export class CommunitiesService {
     return { left: true, memberCount: Math.max(0, community.memberCount - 1) };
   }
 
-  async create(dto: CreateCommunityDto): Promise<CommunityRow> {
+  async create(dto: CreateCommunityDto, actorId?: string): Promise<CommunityRow> {
     const existing = await this.prisma.queryOne<{ id: string }>(
       `SELECT id FROM community WHERE slug = $1`,
       [dto.slug],
@@ -164,6 +165,7 @@ export class CommunitiesService {
 
     if (community) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'COMMUNITY_CREATED',
         category: 'EDITORIAL',
         message: `Created community: "${community.name}" (/communities/${community.slug})`,
@@ -175,7 +177,7 @@ export class CommunitiesService {
     return community!;
   }
 
-  async update(slug: string, dto: UpdateCommunityDto): Promise<CommunityRow> {
+  async update(slug: string, dto: UpdateCommunityDto, actorId?: string): Promise<CommunityRow> {
     const community = await this.prisma.queryOne<{ id: string }>(
       `SELECT id FROM community WHERE slug = $1`,
       [slug],
@@ -220,6 +222,7 @@ export class CommunitiesService {
 
     if (updated) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'COMMUNITY_UPDATED',
         category: 'EDITORIAL',
         message: `Updated community: "${updated.name}"`,

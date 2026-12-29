@@ -86,6 +86,7 @@ export class NotificationsService {
     read: boolean;
     relatedStoryId?: string | null;
     createdAt: string;
+    isAuditOnly?: boolean;
   }>();
 
   constructor(private prisma: PrismaService) {}
@@ -97,6 +98,11 @@ export class NotificationsService {
   getNotificationStream(userId: string, userRole?: string): Observable<MessageEvent> {
     const live$ = this.notificationEvents$.asObservable().pipe(
       filter((e) => {
+        if (e.isAuditOnly) {
+          return Boolean(
+            userRole && (userRole === 'EDITOR' || userRole === 'ADMIN' || userRole === 'MODERATOR'),
+          );
+        }
         // Direct recipient match
         if (e.userId === userId || e.userId === 'ALL' || e.userId === '*') {
           return true;
@@ -116,8 +122,9 @@ export class NotificationsService {
       }),
       map((event) => ({
         data: {
-          type:
-            event.type === 'READ_UPDATE'
+          type: event.isAuditOnly
+            ? 'AUDIT_LOG_UPDATED'
+            : event.type === 'READ_UPDATE'
               ? 'READ_UPDATE'
               : event.type === 'READ_ALL_UPDATE'
                 ? 'READ_ALL_UPDATE'
@@ -154,38 +161,59 @@ export class NotificationsService {
     details?: any;
   }): Promise<string> {
     const id = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
-    const category = params.category || 'EDITORIAL';
+      const createdAt = new Date().toISOString();
+      const category = params.category || 'EDITORIAL';
 
-    try {
-      await this.prisma.execute(
-        `INSERT INTO audit_log (id, "userId", "targetUserId", type, category, message, read, "relatedStoryId", "entityId", "entityType", details, "createdAt")
-         VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8, $9, $10, $11::timestamp)`,
-        [
-          id,
-          params.userId ?? null,
-          params.targetUserId ?? null,
-          params.type,
-          category,
-          params.message,
-          params.relatedStoryId ?? null,
-          params.entityId ?? null,
-          params.entityType ?? null,
-          params.details ? JSON.stringify(params.details) : null,
-          createdAt,
-        ],
-      );
+      let enrichedDetails: any = params.details ? { ...params.details } : null;
+      if (params.userId && (!enrichedDetails?.actorEmail || !enrichedDetails?.actorRole)) {
+        try {
+          const actorRow = await this.prisma.queryOne<{ name: string | null; email: string; role: string }>(
+            `SELECT name, email, role FROM "user" WHERE id = $1 LIMIT 1`,
+            [params.userId],
+          );
+          if (actorRow) {
+            enrichedDetails = {
+              ...(enrichedDetails || {}),
+              actorName: enrichedDetails?.actorName ?? actorRow.name ?? actorRow.email,
+              actorEmail: enrichedDetails?.actorEmail ?? actorRow.email,
+              actorRole: enrichedDetails?.actorRole ?? actorRow.role,
+            };
+          }
+        } catch {
+          // Non-fatal: still insert audit log with userId FK
+        }
+      }
 
-      // Push real-time event to connected editors via SSE (<10ms)
+      try {
+        await this.prisma.execute(
+          `INSERT INTO audit_log (id, "userId", "targetUserId", type, category, message, read, "relatedStoryId", "entityId", "entityType", details, "createdAt")
+           VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8, $9, $10, $11::timestamptz AT TIME ZONE 'UTC')`,
+          [
+            id,
+            params.userId ?? null,
+            params.targetUserId ?? null,
+            params.type,
+            category,
+            params.message,
+            params.relatedStoryId ?? null,
+            params.entityId ?? null,
+            params.entityType ?? null,
+            enrichedDetails ? JSON.stringify(enrichedDetails) : null,
+            createdAt,
+          ],
+        );
+
+      // Push real-time event to connected editors' audit log views via SSE (NOT as a navbar bell notification)
       this.notificationEvents$.next({
         id,
-        userId: params.userId || 'EDITORS',
+        userId: 'EDITORS',
         targetRole: 'EDITOR',
         type: params.type,
         message: params.message,
         read: false,
         relatedStoryId: params.relatedStoryId ?? null,
         createdAt,
+        isAuditOnly: true,
       });
     } catch (err) {
       this.logger.error(`Failed to record editorial audit log for ${params.type}`, err);
@@ -263,15 +291,15 @@ export class NotificationsService {
         a."entityId",
         a."entityType",
         a.details,
-        a."createdAt",
+        (a."createdAt" AT TIME ZONE 'UTC') AS "createdAt",
         actor.id AS "actorId",
-        actor.name AS "actorName",
-        actor.email AS "actorEmail",
-        actor.role AS "actorRole",
+        COALESCE(actor.name, a.details->>'actorName') AS "actorName",
+        COALESCE(actor.email, a.details->>'actorEmail') AS "actorEmail",
+        COALESCE(a.details->>'actorRole', actor.role::text) AS "actorRole",
         u.id AS "targetUserId",
-        u.name AS "targetUserName",
-        u.email AS "targetUserEmail",
-        u.role AS "targetUserRole",
+        COALESCE(u.name, a.details->>'targetName') AS "targetUserName",
+        COALESCE(u.email, a.details->>'targetEmail') AS "targetUserEmail",
+        COALESCE(a.details->>'newRole', a.details->>'targetRole', u.role::text) AS "targetUserRole",
         s.title AS "storyTitle",
         s.slug AS "storySlug",
         s.status AS "storyStatus",
@@ -470,7 +498,7 @@ export class NotificationsService {
     const createdAt = new Date().toISOString();
     await this.prisma.execute(
       `INSERT INTO notification (id, "userId", type, message, read, "relatedStoryId", "createdAt")
-       VALUES ($1, $2, $3::"NotificationType", $4, false, $5, $6::timestamp)`,
+       VALUES ($1, $2, $3::"NotificationType", $4, false, $5, $6::timestamptz)`,
       [id, userId, type, message, relatedStoryId ?? null, createdAt],
     );
 
@@ -490,9 +518,9 @@ export class NotificationsService {
       try {
         await this.prisma.execute(
           `INSERT INTO audit_log (id, "userId", "targetUserId", type, category, message, read, "relatedStoryId", "createdAt")
-           VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8::timestamp)
+           VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8::timestamptz AT TIME ZONE 'UTC')
            ON CONFLICT (id) DO NOTHING`,
-          [id, userId, userId, type, category, message, relatedStoryId ?? null, createdAt],
+          [id, null, userId, type, category, message, relatedStoryId ?? null, createdAt],
         );
       } catch (e) {
         this.logger.error('Failed to sync notification to audit_log', e);

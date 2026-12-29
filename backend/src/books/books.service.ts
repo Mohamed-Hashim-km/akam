@@ -88,7 +88,7 @@ export class BooksService {
     };
   }
 
-  async create(dto: CreateBookDto): Promise<BookReleaseItem> {
+  async create(dto: CreateBookDto, actorId?: string): Promise<BookReleaseItem> {
     const id = `book-${Date.now()}`;
     const isPublished = dto.isPublished ?? true;
 
@@ -110,6 +110,7 @@ export class BooksService {
 
     if (row) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'BOOK_CREATED',
         category: 'EDITORIAL',
         message: `Created book release: "${row.title}" by ${row.author}`,
@@ -121,7 +122,7 @@ export class BooksService {
     return row!;
   }
 
-  async update(id: string, dto: UpdateBookDto): Promise<BookReleaseItem> {
+  async update(id: string, dto: UpdateBookDto, actorId?: string): Promise<BookReleaseItem> {
     const existing = await this.findOne(id);
 
     if (dto.coverImage !== undefined && dto.coverImage !== existing.coverImage && existing.coverImage) {
@@ -146,6 +147,7 @@ export class BooksService {
 
     if (row) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'BOOK_UPDATED',
         category: 'EDITORIAL',
         message: `Updated book release: "${row.title}"`,
@@ -157,7 +159,7 @@ export class BooksService {
     return row!;
   }
 
-  async togglePublish(id: string): Promise<BookReleaseItem> {
+  async togglePublish(id: string, actorId?: string): Promise<BookReleaseItem> {
     const existing = await this.findOne(id);
     const updatedStatus = !existing.isPublished;
 
@@ -171,6 +173,7 @@ export class BooksService {
 
     if (row) {
       await this.notificationsService.recordEditorialAuditLog({
+        userId: actorId ?? null,
         type: 'BOOK_TOGGLE_PUBLISH',
         category: 'EDITORIAL',
         message: `${row.isPublished ? 'Published' : 'Unpublished'} book release: "${row.title}"`,
@@ -182,7 +185,7 @@ export class BooksService {
     return row!;
   }
 
-  async remove(id: string) {
+  async remove(id: string, actorId?: string) {
     const existing = await this.findOne(id);
     if (existing.coverImage) {
       this.uploadsService.deleteFileByUrl(existing.coverImage);
@@ -191,6 +194,7 @@ export class BooksService {
     await this.prisma.execute(`DELETE FROM "book_release" WHERE id = $1`, [id]);
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'BOOK_DELETED',
       category: 'EDITORIAL',
       message: `Deleted book release: "${existing.title}"`,

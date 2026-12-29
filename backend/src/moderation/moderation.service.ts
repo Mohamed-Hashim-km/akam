@@ -553,7 +553,7 @@ export class ModerationService implements OnModuleInit {
     };
   }
 
-  async updateContactInquiryStatus(id: string, status: string) {
+  async updateContactInquiryStatus(id: string, status: string, actorId?: string) {
     await this.onModuleInit();
     const existing = await this.prisma.queryOne<{ id: string; name: string; email: string }>(
       `SELECT id, name, email FROM contact_inquiry WHERE id = $1`,
@@ -566,6 +566,7 @@ export class ModerationService implements OnModuleInit {
     );
 
     await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
       type: 'INQUIRY_STATUS_UPDATED',
       category: 'EDITORIAL',
       message: `Updated contact inquiry from "${existing?.name || existing?.email || id}" to status: ${status}`,

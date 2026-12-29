@@ -19,6 +19,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 
 @ApiTags('Communities')
 @Controller('communities')
@@ -43,8 +45,8 @@ export class CommunitiesController {
   @Roles('EDITOR', 'ADMIN', 'MODERATOR')
   @ApiBearerAuth()
   @ApiOperation({ summary: '[EDITOR/ADMIN/MODERATOR] Create a new community' })
-  create(@Body() dto: CreateCommunityDto) {
-    return this.communitiesService.create(dto);
+  create(@Body() dto: CreateCommunityDto, @CurrentUser() actor: AuthUser) {
+    return this.communitiesService.create(dto, actor?.id);
   }
 
   @Patch(':slug')
@@ -52,8 +54,8 @@ export class CommunitiesController {
   @Roles('EDITOR', 'ADMIN', 'MODERATOR')
   @ApiBearerAuth()
   @ApiOperation({ summary: '[EDITOR/ADMIN/MODERATOR] Update a community' })
-  update(@Param('slug') slug: string, @Body() dto: UpdateCommunityDto) {
-    return this.communitiesService.update(slug, dto);
+  update(@Param('slug') slug: string, @Body() dto: UpdateCommunityDto, @CurrentUser() actor: AuthUser) {
+    return this.communitiesService.update(slug, dto, actor?.id);
   }
 
   @Delete(':slug')
@@ -61,8 +63,8 @@ export class CommunitiesController {
   @Roles('EDITOR', 'ADMIN', 'MODERATOR')
   @ApiBearerAuth()
   @ApiOperation({ summary: '[EDITOR/ADMIN/MODERATOR] Delete a community' })
-  deleteCommunity(@Param('slug') slug: string) {
-    return this.communitiesService.delete(slug);
+  deleteCommunity(@Param('slug') slug: string, @CurrentUser() actor: AuthUser) {
+    return this.communitiesService.delete(slug, actor?.id);
   }
 
   @Post(':slug/join')

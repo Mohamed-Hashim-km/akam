@@ -16,6 +16,8 @@ import { UpdateMediaDto } from './dto/update-media.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 
 @ApiTags('Editorial Media')
 @ApiBearerAuth()
@@ -44,31 +46,31 @@ export class EditorialMediaController {
 
   @Post()
   @ApiOperation({ summary: 'Create a new media video entry' })
-  create(@Body() dto: CreateMediaDto) {
-    return this.mediaService.create(dto);
+  create(@Body() dto: CreateMediaDto, @CurrentUser() actor: AuthUser) {
+    return this.mediaService.create(dto, actor?.id);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update an existing media video entry' })
-  update(@Param('id') id: string, @Body() dto: UpdateMediaDto) {
-    return this.mediaService.update(id, dto);
+  update(@Param('id') id: string, @Body() dto: UpdateMediaDto, @CurrentUser() actor: AuthUser) {
+    return this.mediaService.update(id, dto, actor?.id);
   }
 
   @Patch(':id/toggle-publish')
   @ApiOperation({ summary: 'Toggle published status of a media video' })
-  togglePublish(@Param('id') id: string) {
-    return this.mediaService.togglePublish(id);
+  togglePublish(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.mediaService.togglePublish(id, actor?.id);
   }
 
   @Patch(':id/toggle-featured')
   @ApiOperation({ summary: 'Toggle featured status on homepage for a media video' })
-  toggleFeatured(@Param('id') id: string) {
-    return this.mediaService.toggleFeatured(id);
+  toggleFeatured(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.mediaService.toggleFeatured(id, actor?.id);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a media video entry' })
-  remove(@Param('id') id: string) {
-    return this.mediaService.remove(id);
+  remove(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.mediaService.remove(id, actor?.id);
   }
 }

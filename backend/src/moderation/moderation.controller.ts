@@ -129,7 +129,8 @@ export class ModerationController {
   async updateContactInquiryStatus(
     @Param('id') id: string,
     @Body('status') status: string,
+    @CurrentUser() actor: AuthUser,
   ) {
-    return this.moderationService.updateContactInquiryStatus(id, status);
+    return this.moderationService.updateContactInquiryStatus(id, status, actor?.id);
   }
 }

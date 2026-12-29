@@ -16,6 +16,8 @@ import { UpdateBookDto } from './dto/update-book.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 
 @ApiTags('Editorial Books')
 @ApiBearerAuth()
@@ -42,25 +44,25 @@ export class EditorialBooksController {
 
   @Post()
   @ApiOperation({ summary: 'Create a new book release' })
-  create(@Body() dto: CreateBookDto) {
-    return this.booksService.create(dto);
+  create(@Body() dto: CreateBookDto, @CurrentUser() actor: AuthUser) {
+    return this.booksService.create(dto, actor?.id);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update an existing book release' })
-  update(@Param('id') id: string, @Body() dto: UpdateBookDto) {
-    return this.booksService.update(id, dto);
+  update(@Param('id') id: string, @Body() dto: UpdateBookDto, @CurrentUser() actor: AuthUser) {
+    return this.booksService.update(id, dto, actor?.id);
   }
 
   @Patch(':id/toggle-publish')
   @ApiOperation({ summary: 'Toggle published status of a book release' })
-  togglePublish(@Param('id') id: string) {
-    return this.booksService.togglePublish(id);
+  togglePublish(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.booksService.togglePublish(id, actor?.id);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a book release' })
-  remove(@Param('id') id: string) {
-    return this.booksService.remove(id);
+  remove(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.booksService.remove(id, actor?.id);
   }
 }
