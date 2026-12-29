@@ -39,6 +39,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       await client.query('ALTER TABLE story ADD COLUMN IF NOT EXISTS category TEXT DEFAULT \'Fiction\';');
       await client.query('ALTER TABLE story ALTER COLUMN category DROP NOT NULL;');
       await client.query('ALTER TABLE story ADD COLUMN IF NOT EXISTS "isFeatured" BOOLEAN DEFAULT false;');
+      await client.query('ALTER TABLE story ADD COLUMN IF NOT EXISTS "commentsEnabled" BOOLEAN NOT NULL DEFAULT true;');
       await client.query(`ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'EXHIBITION';`);
       await client.query(`ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'FILM_SCREENING';`);
       await client.query(`ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'OTHER';`);
@@ -63,6 +64,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       await client.query(`ALTER TABLE story_report ADD COLUMN IF NOT EXISTS "disputeExpiresAt" TIMESTAMP WITH TIME ZONE;`);
       await client.query(`ALTER TABLE story_report ADD COLUMN IF NOT EXISTS "disputedAt" TIMESTAMP WITH TIME ZONE;`);
       await client.query(`ALTER TABLE story_report ADD COLUMN IF NOT EXISTS "editorialNote" TEXT;`);
+      await client.query(`ALTER TABLE otp_code ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0;`);
       await client.query(`CREATE TABLE IF NOT EXISTS site_setting (key TEXT PRIMARY KEY, value JSONB, "updatedAt" TIMESTAMP DEFAULT now());`);
       // Subscription table
       await client.query(`

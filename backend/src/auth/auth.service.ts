@@ -2,8 +2,11 @@ import {
   Injectable,
   BadRequestException,
   UnauthorizedException,
+  HttpException,
+  HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../common/prisma/prisma.service.js';
@@ -23,8 +26,19 @@ export class AuthService {
     private mailService: MailService,
   ) { }
 
+  private static readonly OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
+  private static readonly OTP_MAX_ATTEMPTS = 5;
+  private static readonly OTP_RESEND_COOLDOWN_SECONDS = 30;
+  private static readonly OTP_MAX_REQUESTS_PER_HOUR = 5;
+
   private generateOtp(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString();
+    return randomInt(100000, 1000000).toString();
+  }
+
+  private codesMatch(expected: string, provided: string): boolean {
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(provided, 'utf8');
+    return a.length === b.length && timingSafeEqual(a, b);
   }
 
   private isEditorialRole(role?: string | null): boolean {
@@ -34,10 +48,42 @@ export class AuthService {
   }
 
   private async sendOtpToEmail(email: string): Promise<void> {
-    const code = this.generateOtp();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+    // Enforce server-side per-email cooldown and hourly cap (DB-backed across instances)
+    const latestOtp = await this.prisma.queryOne<{ createdAt: Date }>(
+      `SELECT "createdAt" FROM otp_code
+       WHERE LOWER(email) = LOWER($1)
+       ORDER BY "createdAt" DESC LIMIT 1`,
+      [email],
+    );
+    if (latestOtp?.createdAt) {
+      const elapsedSeconds = (Date.now() - new Date(latestOtp.createdAt).getTime()) / 1000;
+      if (elapsedSeconds < AuthService.OTP_RESEND_COOLDOWN_SECONDS) {
+        const waitSeconds = Math.ceil(AuthService.OTP_RESEND_COOLDOWN_SECONDS - elapsedSeconds);
+        throw new HttpException(
+          `Please wait ${waitSeconds} seconds before requesting a new verification code.`,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
 
-    this.logger.log(`🔑 [OTP] Generated OTP for ${email}: ${code}`);
+    const recentCount = await this.prisma.queryOne<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM otp_code
+       WHERE LOWER(email) = LOWER($1) AND "createdAt" > now() - interval '60 minutes'`,
+      [email],
+    );
+    if (Number(recentCount?.count || 0) >= AuthService.OTP_MAX_REQUESTS_PER_HOUR) {
+      throw new HttpException(
+        'Too many verification codes requested. Please try again later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const code = this.generateOtp();
+    const expiresAt = new Date(Date.now() + AuthService.OTP_TTL_MS);
+
+    if (process.env.NODE_ENV !== 'production') {
+      this.logger.log(`🔑 [OTP] Generated OTP for ${email}: ${code}`);
+    }
 
     // Invalidate existing unused OTPs sequentially before creating a new one
     await this.prisma.execute(
@@ -45,10 +91,10 @@ export class AuthService {
       [email],
     );
 
-    // Insert the newly generated OTP
+    // Insert the newly generated OTP with zero failed attempts
     await this.prisma.execute(
-      `INSERT INTO otp_code (id, email, code, "expiresAt", used, "createdAt")
-       VALUES (gen_random_uuid()::text, $1, $2, $3, false, now())`,
+      `INSERT INTO otp_code (id, email, code, "expiresAt", used, attempts, "createdAt")
+       VALUES (gen_random_uuid()::text, $1, $2, $3, false, 0, now())`,
       [email, code, expiresAt.toISOString()],
     );
 
@@ -174,50 +220,29 @@ export class AuthService {
       );
     }
 
+    const hasName = Boolean(user?.name && user.name.trim().length >= 2);
     const hasPhone = Boolean(user?.phone && user.phone.trim().length >= 8);
     const hasConsent = Boolean(user?.privacyPolicyAccepted);
-    const requiresDetails = !userExisted || !hasPhone || !hasConsent;
+    const requiresDetails = !userExisted || !hasName || !hasPhone || !hasConsent;
     const isEditorial = this.isEditorialRole(user?.role);
 
-    // If returning user with details already on file:
+    // If returning user with details already on file: require OTP verification for all users
     if (!requiresDetails && user) {
-      if (isEditorial) {
-        // Editorial team member: require OTP verification
-        if (dto.autoSendOtp) {
-          await this.sendOtpToEmail(email);
-        }
-        return {
-          exists: true,
-          name: user.name,
-          phone: user.phone,
-          requiresDetails: false,
-          hasPhone,
-          hasConsent,
-          isEditorial: true,
-          requiresOtp: true,
-          otpSent: Boolean(dto.autoSendOtp),
-          message: 'Editorial verification code sent to your email!',
-        };
-      } else {
-        // Regular user: NO OTP NEEDED! Direct instant login!
-        const session = await this.buildUserSession({
-          ...user,
-          privacyPolicyAccepted: Boolean(user.privacyPolicyAccepted),
-        });
-        return {
-          exists: true,
-          name: user.name,
-          phone: user.phone,
-          requiresDetails: false,
-          hasPhone,
-          hasConsent,
-          isEditorial: false,
-          requiresOtp: false,
-          otpSent: false,
-          token: session.token,
-          user: session.user,
-        };
+      if (dto.autoSendOtp) {
+        await this.sendOtpToEmail(email);
       }
+      return {
+        exists: true,
+        name: user.name,
+        phone: user.phone,
+        requiresDetails: false,
+        hasPhone,
+        hasConsent,
+        isEditorial,
+        requiresOtp: true,
+        otpSent: Boolean(dto.autoSendOtp),
+        message: 'Verification code sent to your email!',
+      };
     }
 
     return {
@@ -228,7 +253,7 @@ export class AuthService {
       hasPhone,
       hasConsent,
       isEditorial,
-      requiresOtp: isEditorial,
+      requiresOtp: true,
     };
   }
 
@@ -279,7 +304,7 @@ export class AuthService {
                       Verify Your Email Address
                     </h2>
                     <p style="font-size: 14px; color: #475569; margin: 0 0 24px 0; line-height: 1.6;">
-                      Use the single-use verification code below to access your AKAM Digital account. This code is valid for <strong style="color: #040706;">10 minutes</strong>.
+                      Use the single-use verification code below to access your AKAM Digital account. This code is valid for <strong style="color: #040706;">5 minutes</strong>.
                     </p>
 
                     <!-- OTP Code Box -->
@@ -344,56 +369,21 @@ export class AuthService {
     user?: object;
   }> {
     const email = dto.email.toLowerCase().trim();
-    const name = dto.name?.trim() || null;
-    const phone = dto.phone?.trim() || null;
-    const privacyPolicyAccepted = dto.privacyPolicyAccepted === true;
 
-    // Immediately store/update email, name, phone, and privacy consent when user clicks Continue
-    const user = await this.prisma.queryOne<{
-      id: string;
-      email: string;
-      name: string | null;
-      phone: string | null;
-      privacyPolicyAccepted: boolean;
-      role: string;
-      bio: string | null;
-      avatarUrl: string | null;
-    }>(
-      `INSERT INTO "user" (id, email, name, phone, "privacyPolicyAccepted", role, "createdAt", "updatedAt")
-       VALUES (gen_random_uuid()::text, $1, $2, $3, $4, 'READER', now(), now())
-       ON CONFLICT (email) DO UPDATE SET
-         name = COALESCE(EXCLUDED.name, "user".name),
-         phone = COALESCE(EXCLUDED.phone, "user".phone),
-         "privacyPolicyAccepted" = CASE WHEN EXCLUDED."privacyPolicyAccepted" = true THEN true ELSE "user"."privacyPolicyAccepted" END,
-         "updatedAt" = now()
-       RETURNING id, email, name, phone, "privacyPolicyAccepted", role, bio, "avatarUrl"`,
-      [email, name, phone, privacyPolicyAccepted],
+    // Do not mutate user profile fields before email ownership is verified via OTP
+    const existingUser = await this.prisma.queryOne<{ role: string }>(
+      `SELECT role FROM "user" WHERE LOWER(email) = $1 LIMIT 1`,
+      [email],
     );
 
-    if (!user) {
-      throw new BadRequestException('Failed to process user registration');
-    }
+    const isEditorial = this.isEditorialRole(existingUser?.role);
 
-    const isEditorial = this.isEditorialRole(user.role);
-
-    if (isEditorial) {
-      // Editorial team requires OTP verification
-      await this.sendOtpToEmail(email);
-      return {
-        message: 'Editorial verification code sent to your email address',
-        isEditorial: true,
-        requiresOtp: true,
-      };
-    }
-
-    // Regular reader / non-editorial: DIRECT LOGIN WITHOUT OTP!
-    const session = await this.buildUserSession(user);
+    // Require email OTP verification for all users
+    await this.sendOtpToEmail(email);
     return {
-      message: 'Logged in successfully',
-      isEditorial: false,
-      requiresOtp: false,
-      token: session.token,
-      user: session.user,
+      message: 'Verification code sent to your email address',
+      isEditorial,
+      requiresOtp: true,
     };
   }
 
@@ -404,22 +394,58 @@ export class AuthService {
     const otp = await this.prisma.queryOne<{
       id: string;
       code: string;
+      attempts: number;
     }>(
-      `SELECT id, code FROM otp_code
+      `SELECT id, code, attempts FROM otp_code
        WHERE LOWER(email) = $1 AND used = false AND "expiresAt" > now()
        ORDER BY "createdAt" DESC LIMIT 1`,
       [email],
     );
 
-    if (!otp || otp.code.trim() !== cleanCode) {
+    if (!otp) {
       throw new UnauthorizedException('Invalid or expired OTP code');
     }
 
-    // Mark OTP as used
-    await this.prisma.execute(
-      `UPDATE otp_code SET used = true WHERE id = $1`,
+    if (otp.attempts >= AuthService.OTP_MAX_ATTEMPTS) {
+      await this.prisma.execute(
+        `UPDATE otp_code SET used = true WHERE id = $1`,
+        [otp.id],
+      );
+      throw new HttpException(
+        'Too many invalid attempts. Please request a new verification code.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (!this.codesMatch(otp.code.trim(), cleanCode)) {
+      const updated = await this.prisma.queryOne<{ attempts: number }>(
+        `UPDATE otp_code
+         SET attempts = attempts + 1,
+             used = CASE WHEN attempts + 1 >= $2 THEN true ELSE used END
+         WHERE id = $1
+         RETURNING attempts`,
+        [otp.id, AuthService.OTP_MAX_ATTEMPTS],
+      );
+      if ((updated?.attempts ?? 0) >= AuthService.OTP_MAX_ATTEMPTS) {
+        throw new HttpException(
+          'Too many invalid attempts. Please request a new verification code.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      throw new UnauthorizedException('Invalid or expired OTP code');
+    }
+
+    // Atomically mark OTP as used to prevent concurrent replay
+    const consumed = await this.prisma.queryOne<{ id: string }>(
+      `UPDATE otp_code
+       SET used = true
+       WHERE id = $1 AND used = false AND "expiresAt" > now()
+       RETURNING id`,
       [otp.id],
     );
+    if (!consumed) {
+      throw new UnauthorizedException('Invalid or expired OTP code');
+    }
 
     const name = dto.name?.trim() || null;
     const phone = dto.phone?.trim() || null;

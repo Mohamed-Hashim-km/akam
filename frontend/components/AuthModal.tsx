@@ -22,6 +22,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   const router = useRouter();
   const [step, setStep] = useState<"form" | "otp" | "success">("form");
+  const [needsDetails, setNeedsDetails] = useState(false);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -36,6 +37,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       setStep("form");
+      setNeedsDetails(false);
       setError(null);
       setMessage(null);
       setOtp("");
@@ -80,60 +82,51 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }, 350);
   };
 
-  // Auto-fill returning user's saved name/phone when a valid email is entered
-  const fetchAndAutofillDetails = async (targetEmail: string) => {
-    const cleanEmail = targetEmail.trim().toLowerCase();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    if (!cleanEmail || !emailRegex.test(cleanEmail)) return;
-
-    try {
-      const checkRes = await apiFetch(`${API_BASE_URL}/auth/check-email`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: cleanEmail, autoSendOtp: false }),
-      });
-      if (checkRes.ok) {
-        const checkData = await checkRes.json();
-        if (checkData?.name) {
-          setName(checkData.name);
-        }
-        if (checkData?.phone) {
-          setPhone(checkData.phone);
-        }
-        if (checkData?.hasConsent) {
-          setAcceptedPrivacy(true);
-        }
-      }
-    } catch {
-      // Ignore background autofill lookup errors
-    }
-  };
-
-  // Real-time debounced auto-fill as the user types or pastes their email
-  useEffect(() => {
-    const cleanEmail = email.trim().toLowerCase();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    if (!emailRegex.test(cleanEmail)) return;
-
-    const timer = setTimeout(() => {
-      fetchAndAutofillDetails(cleanEmail);
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [email]);
-
-  const handleEmailBlur = () => {
-    fetchAndAutofillDetails(email);
-  };
-
-  // Single-step Form: Submit Email, Name, Phone & Consent together
+  // Submit handler: checks email first; reveals Name/Phone inline if new/incomplete, else jumps to OTP
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
       setError("Please enter a valid email address");
       return;
     }
+
+    if (!needsDetails) {
+      setLoading(true);
+      setError(null);
+      setMessage(null);
+
+      try {
+        const res = await apiFetch(`${API_BASE_URL}/auth/check-email`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: cleanEmail, autoSendOtp: true }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to check email");
+
+        if (data?.requiresDetails) {
+          setNeedsDetails(true);
+          setName(data.name || "");
+          setPhone(data.phone || "");
+          setAcceptedPrivacy(true);
+          return;
+        }
+
+        // Existing user with profile already complete: OTP sent immediately
+        setMessage(data.message || "Verification code sent to your email!");
+        setStep("otp");
+        setResendCooldown(30);
+      } catch (err: any) {
+        setError(err.message || "Something went wrong");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     if (!name || name.trim().length < 2) {
       setError("Please enter your full name");
       return;
@@ -164,16 +157,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Failed to join community");
+      if (!res.ok) throw new Error(data.message || "Failed to send verification code");
 
-      // For regular readers: Instant login without OTP!
-      if (data?.token && data?.user) {
-        handleAuthSuccess(data.user, data.token);
-        return;
-      }
-
-      // Editorial users: OTP required
-      setMessage(data.message || "Editorial verification code sent to your email!");
+      // All users verify via email OTP before signing in
+      setMessage(data.message || "Verification code sent to your email!");
       setStep("otp");
       setResendCooldown(30);
     } catch (err: any) {
@@ -183,7 +170,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  // User verifies the 6-digit OTP code (Editorial Team Only)
+  // Step 3: User verifies the 6-digit OTP code
   const handleVerifyOtp = async (e?: React.FormEvent, codeOverride?: string) => {
     if (e) e.preventDefault();
     const codeToVerify = (codeOverride ?? otp).trim();
@@ -204,9 +191,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         body: JSON.stringify({
           email: cleanEmail,
           code: codeToVerify,
-          name: name.trim() || undefined,
-          phone: phone.trim() || undefined,
-          privacyPolicyAccepted: acceptedPrivacy || undefined,
+          ...(needsDetails
+            ? {
+                name: name.trim() || undefined,
+                phone: phone.trim() || undefined,
+                privacyPolicyAccepted: acceptedPrivacy || undefined,
+              }
+            : {}),
         }),
       });
       const data = await res.json();
@@ -220,7 +211,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  // Resend OTP handler for Editorial team
+  // Resend OTP handler
   const handleResendOtp = async () => {
     if (resendCooldown > 0 || loading) return;
     setLoading(true);
@@ -261,24 +252,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="button"
                 onClick={() => {
                   setError(null);
+                  setMessage(null);
                   setStep("form");
                 }}
                 className="p-1.5 -ml-1 text-gray-500 hover:text-gray-900 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
                 title="Go back"
+                aria-label="Go back"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
             <span className="bg-[#E4F953] text-[#040706] font-bold text-xs tracking-wider uppercase px-3 py-1 rounded-lg inline-block">
-              {step === "otp" ? "Editorial Access" : "Join Our Community"}
+              {step === "otp" ? "Email Verification" : "Join Our Community"}
             </span>
           </div>
 
           {/* Close Button */}
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 -mr-1 text-gray-400 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
             title="Close"
+            aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
@@ -288,11 +283,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="mb-6">
           <h3 className="text-2xl sm:text-3xl font-semibold text-dark-text tracking-tight">
             {step === "form" && "Join AKAM Digital"}
-            {step === "otp" && "Editorial Team Verification"}
+            {step === "otp" && "Verify Your Email"}
             {step === "success" && "Welcome to AKAM!"}
           </h3>
           <p className="text-sm text-[#646464] mt-1 font-normal">
-            {step === "form" && "Enter your details to become part of our storytelling community."}
+            {step === "form" &&
+              (needsDetails
+                ? "Enter your full name and phone number below to continue."
+                : "Enter your email address to sign in or create an account.")}
             {step === "otp" && (message || `Enter the 6-digit verification code sent to ${email}`)}
             {step === "success" && (redirectTo ? `Redirecting to ${redirectTo}...` : "Welcome aboard!")}
           </p>
@@ -312,22 +310,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        {/* SINGLE STEP: Email Address, Full Name & Phone Number */}
+        {/* SINGLE FORM: Email first, Name & Phone appear inline below for new/incomplete users */}
         {step === "form" && (
           <form onSubmit={handleFormSubmit} className="space-y-4">
             {/* Email Address */}
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
+              <label htmlFor="auth-email-input" className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
                 Email Address
               </label>
               <div className="relative flex items-center">
                 <Mail className="absolute left-4 w-4 h-4 text-gray-400" />
                 <input
+                  id="auth-email-input"
                   type="email"
-                  placeholder="author@akamdigital.com"
+                  placeholder="you@example.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  onBlur={handleEmailBlur}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (needsDetails) {
+                      setNeedsDetails(false);
+                      setError(null);
+                      setMessage(null);
+                    }
+                  }}
                   className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 outline-none focus:border-black focus:bg-white transition-all"
                   required
                   autoFocus
@@ -335,89 +340,97 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             </div>
 
-            {/* Full Name Input (under Email Address) */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
-                Full Name
-              </label>
-              <div className="relative flex items-center">
-                <User className="absolute left-4 w-4 h-4 text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Your Full Name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 outline-none focus:border-black focus:bg-white transition-all"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Phone Number Input (under Full Name) */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
-                Phone Number
-              </label>
-              <div className="relative flex items-center">
-                <Phone className="absolute left-4 w-4 h-4 text-gray-400" />
-                <input
-                  type="tel"
-                  placeholder="+91 98765 43210"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 outline-none focus:border-black focus:bg-white transition-all"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Privacy Policy Consent Checkbox */}
-            <label
-              htmlFor="privacy-checkbox"
-              className="flex items-center gap-3 pt-1 cursor-pointer select-none group"
-            >
-              <div className="relative flex items-center justify-center mt-0.5">
-                <input
-                  type="checkbox"
-                  id="privacy-checkbox"
-                  checked={acceptedPrivacy}
-                  onChange={(e) => setAcceptedPrivacy(e.target.checked)}
-                  className="sr-only peer"
-                  required
-                />
-                <div
-                  className={`w-5 h-5 rounded-md border-2 transition-all flex items-center justify-center ${
-                    acceptedPrivacy
-                      ? "bg-[#040706] border-[#040706] shadow-xs"
-                      : "bg-white border-gray-300 group-hover:border-[#040706]"
-                  }`}
-                >
-                  {acceptedPrivacy && (
-                    <Check className="w-3.5 h-3.5 text-[#E4F953] stroke-[3]" />
-                  )}
+            {needsDetails && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                {/* Full Name Input */}
+                <div>
+                  <label htmlFor="auth-name-input" className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
+                    Full Name
+                  </label>
+                  <div className="relative flex items-center">
+                    <User className="absolute left-4 w-4 h-4 text-gray-400" />
+                    <input
+                      id="auth-name-input"
+                      type="text"
+                      placeholder="Your Full Name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 outline-none focus:border-black focus:bg-white transition-all"
+                      required
+                      autoFocus={!name}
+                    />
+                  </div>
                 </div>
+
+                {/* Phone Number Input */}
+                <div>
+                  <label htmlFor="auth-phone-input" className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
+                    Phone Number
+                  </label>
+                  <div className="relative flex items-center">
+                    <Phone className="absolute left-4 w-4 h-4 text-gray-400" />
+                    <input
+                      id="auth-phone-input"
+                      type="tel"
+                      placeholder="+91 98765 43210"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 outline-none focus:border-black focus:bg-white transition-all"
+                      required
+                      autoFocus={Boolean(name) && !phone}
+                    />
+                  </div>
+                </div>
+
+                {/* Privacy Policy Consent Checkbox */}
+                <label
+                  htmlFor="privacy-checkbox"
+                  className="flex items-center gap-3 pt-1 cursor-pointer select-none group"
+                >
+                  <div className="relative flex items-center justify-center mt-0.5">
+                    <input
+                      type="checkbox"
+                      id="privacy-checkbox"
+                      checked={acceptedPrivacy}
+                      onChange={(e) => setAcceptedPrivacy(e.target.checked)}
+                      className="sr-only peer"
+                      required
+                    />
+                    <div
+                      className={`w-5 h-5 rounded-md border-2 transition-all flex items-center justify-center ${
+                        acceptedPrivacy
+                          ? "bg-[#040706] border-[#040706] shadow-xs"
+                          : "bg-white border-gray-300 group-hover:border-[#040706]"
+                      }`}
+                    >
+                      {acceptedPrivacy && (
+                        <Check className="w-3.5 h-3.5 text-[#E4F953] stroke-[3]" />
+                      )}
+                    </div>
+                  </div>
+                  <span className="text-xs text-gray-600 leading-snug">
+                    I agree to the{" "}
+                    <a
+                      href="/privacy-policy"
+                      target="_blank"
+                      className="font-semibold text-black underline hover:text-[#21B573] transition-colors"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      Privacy Policy
+                    </a>{" "}
+                    and{" "}
+                    <a
+                      href="/terms"
+                      target="_blank"
+                      className="font-semibold text-black underline hover:text-[#21B573] transition-colors"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      Terms of Service
+                    </a>.
+                  </span>
+                </label>
               </div>
-              <span className="text-xs text-gray-600 leading-snug">
-                I agree to the{" "}
-                <a
-                  href="/privacy-policy"
-                  target="_blank"
-                  className="font-semibold text-black underline hover:text-[#21B573] transition-colors"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  Privacy Policy
-                </a>{" "}
-                and{" "}
-                <a
-                  href="/terms"
-                  target="_blank"
-                  className="font-semibold text-black underline hover:text-[#21B573] transition-colors"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  Terms of Service
-                </a>.
-              </span>
-            </label>
+            )}
 
             {/* Main Action Button */}
             <Button
@@ -429,7 +442,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               iconPosition="right"
               className="group py-3 text-sm font-semibold shadow-xs cursor-pointer"
             >
-              {loading ? "Joining..." : "Join Our Community"}
+              {loading
+                ? needsDetails
+                  ? "Sending code..."
+                  : "Checking..."
+                : needsDetails
+                ? "Continue & Send Code"
+                : "Continue"}
             </Button>
           </form>
         )}
@@ -479,11 +498,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="button"
                 onClick={() => {
                   setError(null);
+                  setMessage(null);
                   setStep("form");
                 }}
                 className="text-xs text-gray-500 hover:text-black font-medium transition-colors cursor-pointer"
               >
-                Change details
+                {needsDetails ? "Change details" : "Change email"}
               </button>
 
               <button
