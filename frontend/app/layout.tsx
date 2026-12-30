@@ -64,10 +64,8 @@ export const metadata: Metadata = {
     canonical: SITE_URL,
   },
   icons: {
-    icon: [
-      { url: "/icon.png", sizes: "any" },
-      { url: "/images/akamdigital.png", type: "image/png" },
-    ],
+    icon: [{ url: "/icon.png", type: "image/png", sizes: "any" }],
+    shortcut: ["/icon.png"],
     apple: [{ url: "/icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
@@ -140,7 +138,7 @@ const jsonLdWebsite = {
       url: SITE_URL,
       logo: {
         "@type": "ImageObject",
-        url: `${SITE_URL}/images/akamdigital.png`,
+        url: `${SITE_URL}/icon.png`,
       },
       sameAs: [
         "https://www.facebook.com/people/AKAM/61577932417864",
