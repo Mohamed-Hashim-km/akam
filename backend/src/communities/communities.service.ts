@@ -20,6 +20,8 @@ export interface CommunityRow {
   isActive: boolean;
   memberCount: number;
   postCount: number;
+  removedPostCount?: number;
+  lastPostAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -37,7 +39,9 @@ export class CommunitiesService {
       `SELECT c.id, c.slug, c.name, c.description, c."bannerUrl", c."iconUrl", c.color,
               c."isActive", c."createdAt", c."updatedAt",
               (SELECT COUNT(*)::int FROM community_membership m WHERE m."communityId" = c.id) as "memberCount",
-              (SELECT COUNT(*)::int FROM community_post p WHERE p."communityId" = c.id) as "postCount"
+              (SELECT COUNT(*)::int FROM community_post p WHERE p."communityId" = c.id AND p.status != 'REMOVED'::"PostStatus") as "postCount",
+              (SELECT COUNT(*)::int FROM community_post p WHERE p."communityId" = c.id AND p.status = 'REMOVED'::"PostStatus") as "removedPostCount",
+              (SELECT MAX(p."createdAt") FROM community_post p WHERE p."communityId" = c.id AND p.status != 'REMOVED'::"PostStatus") as "lastPostAt"
        FROM community c
        ${whereSql}
        ORDER BY c.name ASC`,
@@ -70,7 +74,9 @@ export class CommunitiesService {
       `SELECT c.id, c.slug, c.name, c.description, c."bannerUrl", c."iconUrl", c.color,
               c."isActive", c."createdAt", c."updatedAt",
               (SELECT COUNT(*)::int FROM community_membership m WHERE m."communityId" = c.id) as "memberCount",
-              (SELECT COUNT(*)::int FROM community_post p WHERE p."communityId" = c.id) as "postCount"
+              (SELECT COUNT(*)::int FROM community_post p WHERE p."communityId" = c.id AND p.status != 'REMOVED'::"PostStatus") as "postCount",
+              (SELECT COUNT(*)::int FROM community_post p WHERE p."communityId" = c.id AND p.status = 'REMOVED'::"PostStatus") as "removedPostCount",
+              (SELECT MAX(p."createdAt") FROM community_post p WHERE p."communityId" = c.id AND p.status != 'REMOVED'::"PostStatus") as "lastPostAt"
        FROM community c WHERE c.slug = $1`,
       [slug],
     );
@@ -90,55 +96,53 @@ export class CommunitiesService {
   }
 
   async joinCommunity(userId: string, slug: string): Promise<{ joined: boolean; memberCount: number }> {
-    const community = await this.prisma.queryOne<{ id: string; memberCount: number }>(
-      `SELECT id, "memberCount" FROM community WHERE slug = $1 AND "isActive" = true`,
+    const community = await this.prisma.queryOne<{ id: string }>(
+      `SELECT id FROM community WHERE slug = $1 AND "isActive" = true`,
       [slug],
     );
     if (!community) throw new NotFoundException(`Community '${slug}' not found`);
-
-    const existing = await this.prisma.queryOne<{ id: string }>(
-      `SELECT id FROM community_membership WHERE "userId" = $1 AND "communityId" = $2`,
-      [userId, community.id],
-    );
-    if (existing) {
-      return { joined: true, memberCount: community.memberCount };
-    }
 
     await this.prisma.execute(
       `INSERT INTO community_membership (id, "userId", "communityId", role, "joinedAt")
-       VALUES (gen_random_uuid()::text, $1, $2, 'MEMBER', now())`,
+       VALUES (gen_random_uuid()::text, $1, $2, 'MEMBER', now())
+       ON CONFLICT ("userId", "communityId") DO NOTHING`,
       [userId, community.id],
     );
-    await this.prisma.execute(
-      `UPDATE community SET "memberCount" = "memberCount" + 1, "updatedAt" = now() WHERE id = $1`,
+
+    const updated = await this.prisma.queryOne<{ memberCount: number }>(
+      `UPDATE community
+       SET "memberCount" = (SELECT COUNT(*)::int FROM community_membership WHERE "communityId" = $1),
+           "updatedAt" = now()
+       WHERE id = $1
+       RETURNING "memberCount"`,
       [community.id],
     );
 
-    return { joined: true, memberCount: community.memberCount + 1 };
+    return { joined: true, memberCount: updated?.memberCount ?? 0 };
   }
 
   async leaveCommunity(userId: string, slug: string): Promise<{ left: boolean; memberCount: number }> {
-    const community = await this.prisma.queryOne<{ id: string; memberCount: number }>(
-      `SELECT id, "memberCount" FROM community WHERE slug = $1`,
+    const community = await this.prisma.queryOne<{ id: string }>(
+      `SELECT id FROM community WHERE slug = $1`,
       [slug],
     );
     if (!community) throw new NotFoundException(`Community '${slug}' not found`);
 
-    const deleted = await this.prisma.execute(
+    await this.prisma.execute(
       `DELETE FROM community_membership WHERE "userId" = $1 AND "communityId" = $2`,
       [userId, community.id],
     );
 
-    if (deleted > 0) {
-      await this.prisma.execute(
-        `UPDATE community
-         SET "memberCount" = GREATEST("memberCount" - 1, 0), "updatedAt" = now()
-         WHERE id = $1`,
-        [community.id],
-      );
-    }
+    const updated = await this.prisma.queryOne<{ memberCount: number }>(
+      `UPDATE community
+       SET "memberCount" = (SELECT COUNT(*)::int FROM community_membership WHERE "communityId" = $1),
+           "updatedAt" = now()
+       WHERE id = $1
+       RETURNING "memberCount"`,
+      [community.id],
+    );
 
-    return { left: true, memberCount: Math.max(0, community.memberCount - 1) };
+    return { left: true, memberCount: updated?.memberCount ?? 0 };
   }
 
   async create(dto: CreateCommunityDto, actorId?: string): Promise<CommunityRow> {

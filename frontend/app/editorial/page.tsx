@@ -778,6 +778,28 @@ function EditorialDashboardContent() {
   const [newCommIsActive, setNewCommIsActive] = useState(true);
   const [creatingComm, setCreatingComm] = useState(false);
 
+  // Community Members Modal State
+  const [membersModalComm, setMembersModalComm] = useState<any | null>(null);
+  const [commMembers, setCommMembers] = useState<any[]>([]);
+  const [commMembersMeta, setCommMembersMeta] = useState({ total: 0, page: 1, limit: 20, totalPages: 1 });
+  const [commMembersLoading, setCommMembersLoading] = useState(false);
+  const [commMembersSearch, setCommMembersSearch] = useState("");
+  const [commMembersError, setCommMembersError] = useState<string | null>(null);
+  const [commMemberActionId, setCommMemberActionId] = useState<string | null>(null);
+  const [commMembersExporting, setCommMembersExporting] = useState(false);
+
+  // Community Roster Filters & Posts Modal State
+  const [commSearchFilter, setCommSearchFilter] = useState("");
+  const [commStatusFilter, setCommStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
+  const [commTogglingSlug, setCommTogglingSlug] = useState<string | null>(null);
+  const [postsModalComm, setPostsModalComm] = useState<any | null>(null);
+  const [commPosts, setCommPosts] = useState<any[]>([]);
+  const [commPostsMeta, setCommPostsMeta] = useState({ total: 0, page: 1, limit: 15, totalPages: 1 });
+  const [commPostsLoading, setCommPostsLoading] = useState(false);
+  const [commPostsStatus, setCommPostsStatus] = useState<"ALL" | "ACTIVE" | "REMOVED">("ALL");
+  const [commPostsSearch, setCommPostsSearch] = useState("");
+  const [commPostActionId, setCommPostActionId] = useState<string | null>(null);
+
   // Events & Workshops State
   const [eventsList, setEventsList] = useState<any[]>([]);
   const [eventsMeta, setEventsMeta] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
@@ -2112,6 +2134,178 @@ function EditorialDashboardContent() {
     setNewCommColor("#21B573");
     setNewCommIsActive(true);
     setShowAddCommModal(true);
+  };
+
+  const fetchCommunityMembers = async (slug: string, page = 1, search = "") => {
+    setCommMembersLoading(true);
+    setCommMembersError(null);
+    try {
+      const qs = new URLSearchParams({ page: String(page), limit: "20" });
+      if (search.trim()) qs.set("search", search.trim());
+      const res = await apiFetch(`${API_BASE_URL}/editorial/community/${encodeURIComponent(slug)}/members?${qs.toString()}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || "Failed to load members");
+      setCommMembers(Array.isArray(json.data) ? json.data : []);
+      if (json.meta) setCommMembersMeta(json.meta);
+    } catch (err: any) {
+      setCommMembers([]);
+      setCommMembersError(err.message || "Failed to load community members");
+    } finally {
+      setCommMembersLoading(false);
+    }
+  };
+
+  const handleOpenCommunityMembers = (comm: any) => {
+    setMembersModalComm(comm);
+    setCommMembers([]);
+    setCommMembersSearch("");
+    setCommMembersMeta({ total: comm.memberCount || 0, page: 1, limit: 20, totalPages: 1 });
+    fetchCommunityMembers(comm.slug, 1, "");
+  };
+
+  const handleRemoveCommunityMember = async (member: any) => {
+    if (!membersModalComm) return;
+    if (!window.confirm(`Remove "${member.name || member.email}" from "${membersModalComm.name}"?`)) return;
+    setCommMemberActionId(member.userId);
+    try {
+      const res = await apiFetch(
+        `${API_BASE_URL}/editorial/community/${encodeURIComponent(membersModalComm.slug)}/members/${encodeURIComponent(member.userId)}`,
+        { method: "DELETE" }
+      );
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || "Failed to remove member");
+      setCommMembers((prev) => prev.filter((m) => m.userId !== member.userId));
+      const newCount = typeof json.memberCount === "number" ? json.memberCount : Math.max(0, commMembersMeta.total - 1);
+      setCommMembersMeta((prev) => ({ ...prev, total: newCount }));
+      setCommunitiesList((prev) =>
+        prev.map((c) => (c.slug === membersModalComm.slug ? { ...c, memberCount: newCount } : c))
+      );
+      setFeedbackMessage(`Removed "${member.name || member.email}" from ${membersModalComm.name}.`);
+      setTimeout(() => setFeedbackMessage(null), 3000);
+    } catch (err: any) {
+      alert(err.message || "Failed to remove member");
+    } finally {
+      setCommMemberActionId(null);
+    }
+  };
+
+  const handleExportCommunityMembers = async () => {
+    if (!membersModalComm) return;
+    setCommMembersExporting(true);
+    try {
+      const res = await apiFetch(
+        `${API_BASE_URL}/editorial/community/${encodeURIComponent(membersModalComm.slug)}/members/export`
+      );
+      if (!res.ok) throw new Error("Failed to export members CSV");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${membersModalComm.slug}-members.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err.message || "Failed to export CSV");
+    } finally {
+      setCommMembersExporting(false);
+    }
+  };
+
+  const handleToggleCommunityActive = async (comm: any) => {
+    setCommTogglingSlug(comm.slug);
+    try {
+      const nextActive = comm.isActive === false;
+      const res = await apiFetch(`${API_BASE_URL}/communities/${encodeURIComponent(comm.slug)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || "Failed to update community status");
+      }
+      setCommunitiesList((prev) =>
+        prev.map((c) => (c.slug === comm.slug ? { ...c, isActive: nextActive } : c))
+      );
+      triggerRevalidation("categories");
+      setFeedbackMessage(`Community "${comm.name}" is now ${nextActive ? "Active" : "Inactive"}.`);
+      setTimeout(() => setFeedbackMessage(null), 3000);
+    } catch (err: any) {
+      alert(err.message || "Failed to toggle community status");
+    } finally {
+      setCommTogglingSlug(null);
+    }
+  };
+
+  const fetchCommunityPosts = async (slug: string, page = 1, status = "ALL", search = "") => {
+    setCommPostsLoading(true);
+    try {
+      const qs = new URLSearchParams({ page: String(page), limit: "15", status });
+      if (search.trim()) qs.set("search", search.trim());
+      const res = await apiFetch(`${API_BASE_URL}/editorial/community/${encodeURIComponent(slug)}/posts?${qs.toString()}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || "Failed to load posts");
+      setCommPosts(Array.isArray(json.data) ? json.data : []);
+      if (json.meta) setCommPostsMeta(json.meta);
+    } catch (err: any) {
+      setCommPosts([]);
+      alert(err.message || "Failed to load community posts");
+    } finally {
+      setCommPostsLoading(false);
+    }
+  };
+
+  const handleOpenCommunityPosts = (comm: any) => {
+    setPostsModalComm(comm);
+    setCommPosts([]);
+    setCommPostsStatus("ALL");
+    setCommPostsSearch("");
+    setCommPostsMeta({ total: comm.postCount || 0, page: 1, limit: 15, totalPages: 1 });
+    fetchCommunityPosts(comm.slug, 1, "ALL", "");
+  };
+
+  const handleCommunityPostModeration = async (post: any, action: "pin" | "lock" | "remove") => {
+    if (!postsModalComm) return;
+    if (action === "remove" && !window.confirm(`Remove post "${post.title}" from ${postsModalComm.name}?`)) return;
+    setCommPostActionId(post.id);
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/editorial/community/posts/${encodeURIComponent(post.id)}/${action}`, {
+        method: "PATCH",
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || `Failed to ${action} post`);
+      setCommPosts((prev) =>
+        prev.map((item) => {
+          if (item.id !== post.id) return item;
+          if (action === "pin") return { ...item, isPinned: json.isPinned };
+          if (action === "lock") return { ...item, isLocked: json.isLocked };
+          return { ...item, status: "REMOVED" };
+        })
+      );
+      if (action === "remove") {
+        setCommunitiesList((prev) =>
+          prev.map((c) =>
+            c.slug === postsModalComm.slug
+              ? { ...c, postCount: Math.max(0, (c.postCount || 0) - 1), removedPostCount: (c.removedPostCount || 0) + 1 }
+              : c
+          )
+        );
+      }
+      setFeedbackMessage(
+        action === "pin"
+          ? `Post ${json.isPinned ? "pinned" : "unpinned"}.`
+          : action === "lock"
+          ? `Post ${json.isLocked ? "locked" : "unlocked"}.`
+          : "Post removed from community feed."
+      );
+      setTimeout(() => setFeedbackMessage(null), 3000);
+    } catch (err: any) {
+      alert(err.message || `Failed to ${action} post`);
+    } finally {
+      setCommPostActionId(null);
+    }
   };
 
   const handleOpenEditCommunity = (comm: any) => {
@@ -6556,10 +6750,10 @@ function EditorialDashboardContent() {
               {/* Subtab 2: Communities Roster */}
               {commSubTab === "communities" && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between bg-white border border-gray-200 rounded-2xl p-4 shadow-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-gray-200 rounded-2xl p-4 shadow-xs">
                     <div>
                       <h4 className="font-bold text-gray-900 text-sm">All Platform Communities ({communitiesList.length})</h4>
-                      <p className="text-xs text-gray-500">Add new categories/communities or manage existing spaces.</p>
+                      <p className="text-xs text-gray-500">Manage spaces, members, posts, and visibility.</p>
                     </div>
                     <Button
                       type="button"
@@ -6568,74 +6762,176 @@ function EditorialDashboardContent() {
                       icon={<Plus className="w-4 h-4" />}
                       iconPosition="left"
                       onClick={handleOpenAddCommunity}
-                      className="text-xs font-semibold cursor-pointer shadow-xs"
+                      className="text-xs font-semibold cursor-pointer shadow-xs self-start sm:self-auto"
                     >
                       Add Community
                     </Button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                    {communitiesList.map((comm) => (
-                      <div key={comm.id} className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-                        <div>
-                          <div className="flex items-start justify-between mb-3">
-                            <div className="flex items-center gap-3">
-                              <div
-                                className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-xs"
-                                style={{ backgroundColor: comm.color || "#29ABE1" }}
-                              >
-                                {comm.name[0]}
-                              </div>
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <h4 className="font-bold text-gray-900 text-sm">{comm.name}</h4>
-                                  {comm.isActive === false && (
-                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 uppercase tracking-wider">
-                                      Inactive
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[10px] text-gray-400 font-mono">{"r/" + comm.slug}</p>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <button
-                                onClick={() => handleOpenEditCommunity(comm)}
-                                title="Edit Community"
-                                className="p-1.5 text-gray-400 hover:text-black hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteCommunity(comm.slug, comm.name)}
-                                title="Delete Community"
-                                className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {comm.description && <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed mb-4">{comm.description}</p>}
-                        </div>
-
-                        <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
-                          <div className="text-[11px] text-gray-500 font-medium">
-                            <span className="font-semibold text-gray-900">{comm.memberCount}</span> members ·{" "}
-                            <span className="font-semibold text-gray-900">{comm.postCount}</span> posts
-                          </div>
-
-                          <Link
-                            href={`/communities/${comm.slug}`}
-                            target="_blank"
-                            className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1"
-                          >
-                            View Feed <ExternalLink className="w-3 h-3" />
-                          </Link>
-                        </div>
-                      </div>
-                    ))}
+                  {/* Search & Status Filters */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="relative w-full sm:max-w-xs">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        type="text"
+                        value={commSearchFilter}
+                        onChange={(e) => setCommSearchFilter(e.target.value)}
+                        placeholder="Search communities..."
+                        className="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-8 py-2 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-black"
+                      />
+                      {commSearchFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setCommSearchFilter("")}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                          aria-label="Clear community search"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {(["ALL", "ACTIVE", "INACTIVE"] as const).map((statusKey) => (
+                        <button
+                          key={statusKey}
+                          type="button"
+                          onClick={() => setCommStatusFilter(statusKey)}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                            commStatusFilter === statusKey
+                              ? "bg-black text-white"
+                              : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-100"
+                          }`}
+                        >
+                          {statusKey === "ALL" ? "All" : statusKey === "ACTIVE" ? "Active" : "Inactive"}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+
+                  {(() => {
+                    const filteredComms = communitiesList.filter((comm) => {
+                      const matchesStatus =
+                        commStatusFilter === "ALL" ||
+                        (commStatusFilter === "ACTIVE" ? comm.isActive !== false : comm.isActive === false);
+                      const q = commSearchFilter.trim().toLowerCase();
+                      const matchesQuery =
+                        !q ||
+                        (comm.name || "").toLowerCase().includes(q) ||
+                        (comm.slug || "").toLowerCase().includes(q) ||
+                        (comm.description || "").toLowerCase().includes(q);
+                      return matchesStatus && matchesQuery;
+                    });
+                    if (filteredComms.length === 0) {
+                      return (
+                        <div className="bg-white border border-gray-200 rounded-2xl p-10 text-center text-xs text-gray-500">
+                          No communities match the current filter.
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {filteredComms.map((comm) => (
+                          <div key={comm.id} className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between min-w-0">
+                            <div>
+                              <div className="flex items-start justify-between gap-2 mb-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <div
+                                    className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-xs shrink-0"
+                                    style={{ backgroundColor: comm.color || "#29ABE1" }}
+                                  >
+                                    {comm.name[0]}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <h4 className="font-bold text-gray-900 text-sm truncate">{comm.name}</h4>
+                                      <button
+                                        type="button"
+                                        disabled={commTogglingSlug === comm.slug}
+                                        onClick={() => handleToggleCommunityActive(comm)}
+                                        title={comm.isActive === false ? "Click to activate" : "Click to deactivate"}
+                                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border cursor-pointer transition-colors disabled:opacity-50 ${
+                                          comm.isActive === false
+                                            ? "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                                            : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                                        }`}
+                                      >
+                                        {comm.isActive === false ? "Inactive" : "Active"}
+                                      </button>
+                                    </div>
+                                    <p className="text-[10px] text-gray-400 font-mono truncate">{"/communities/" + comm.slug}</p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    onClick={() => handleOpenEditCommunity(comm)}
+                                    title="Edit Community"
+                                    className="p-1.5 text-gray-400 hover:text-black hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                                  >
+                                    <Pencil className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteCommunity(comm.slug, comm.name)}
+                                    title="Delete Community"
+                                    className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {comm.description && <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed mb-3">{comm.description}</p>}
+
+                              <div className="flex items-center gap-2 text-[10px] text-gray-400 mb-4 flex-wrap">
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="w-3 h-3" />
+                                  {comm.lastPostAt
+                                    ? `Last post: ${new Date(comm.lastPostAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}`
+                                    : "No posts yet"}
+                                </span>
+                                {comm.removedPostCount > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 font-semibold">
+                                    {comm.removedPostCount} removed
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-2 flex-wrap">
+                              <div className="text-[11px] text-gray-500 font-medium flex items-center gap-2 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenCommunityMembers(comm)}
+                                  className="inline-flex items-center gap-1 text-gray-700 hover:text-black hover:underline underline-offset-2 cursor-pointer transition-colors"
+                                  title="View and manage members"
+                                >
+                                  <Users className="w-3 h-3 text-gray-400" />
+                                  <span className="font-semibold text-gray-900">{comm.memberCount}</span> members
+                                </button>
+                                <span className="text-gray-300">·</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenCommunityPosts(comm)}
+                                  className="inline-flex items-center gap-1 text-gray-700 hover:text-black hover:underline underline-offset-2 cursor-pointer transition-colors"
+                                  title="View and moderate posts"
+                                >
+                                  <MessageSquare className="w-3 h-3 text-gray-400" />
+                                  <span className="font-semibold text-gray-900">{comm.postCount}</span> posts
+                                </button>
+                              </div>
+
+                              <Link
+                                href={`/communities/${comm.slug}`}
+                                target="_blank"
+                                className="text-xs font-bold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                View Feed <ExternalLink className="w-3 h-3" />
+                              </Link>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
@@ -12042,6 +12338,410 @@ function EditorialDashboardContent() {
                 {disputeActionSaving ? "Placing Under Dispute..." : "Confirm & Hide Work"}
               </Button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Community Members Modal */}
+      {membersModalComm && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setMembersModalComm(null)}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl border border-gray-200 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-base shrink-0"
+                  style={{ backgroundColor: membersModalComm.color || "#29ABE1" }}
+                >
+                  {membersModalComm.name?.[0] || "C"}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-gray-900 truncate">
+                    {membersModalComm.name} — Members
+                  </h3>
+                  <p className="text-[11px] text-gray-500 font-mono truncate">
+                    /communities/{membersModalComm.slug} · {commMembersMeta.total} total member{commMembersMeta.total === 1 ? "" : "s"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={commMembersExporting || commMembersMeta.total === 0}
+                  onClick={handleExportCommunityMembers}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-[11px] font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  title="Export members CSV"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {commMembersExporting ? "Exporting..." : "Export CSV"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMembersModalComm(null)}
+                  className="p-2 text-gray-400 hover:text-gray-800 hover:bg-gray-100 rounded-full transition-colors cursor-pointer shrink-0"
+                  aria-label="Close members modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Search Bar */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                fetchCommunityMembers(membersModalComm.slug, 1, commMembersSearch);
+              }}
+              className="px-6 py-3 border-b border-gray-100 flex items-center gap-2 shrink-0 bg-gray-50/70"
+            >
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={commMembersSearch}
+                  onChange={(e) => setCommMembersSearch(e.target.value)}
+                  placeholder="Search members by name or email..."
+                  className="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-8 py-2 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-black"
+                />
+                {commMembersSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommMembersSearch("");
+                      fetchCommunityMembers(membersModalComm.slug, 1, "");
+                    }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                className="h-9 px-4 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
+              >
+                Search
+              </Button>
+            </form>
+
+            {/* Members List */}
+            <div className="flex-1 overflow-y-auto px-6 py-4">
+              {commMembersLoading ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-gray-500">
+                  <Loader2 className="w-6 h-6 animate-spin text-black" />
+                  <p className="text-xs font-medium">Loading members...</p>
+                </div>
+              ) : commMembersError ? (
+                <div className="py-10 text-center text-xs font-semibold text-rose-600">
+                  {commMembersError}
+                </div>
+              ) : commMembers.length === 0 ? (
+                <div className="py-12 text-center">
+                  <Users className="w-9 h-9 mx-auto text-gray-300 mb-2" />
+                  <p className="text-sm font-semibold text-gray-700">No members found</p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    {commMembersSearch.trim()
+                      ? "Try a different name or email."
+                      : "Nobody has joined this community yet."}
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-100">
+                  {commMembers.map((member) => (
+                    <div
+                      key={member.id || member.userId}
+                      className="py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {member.avatarUrl ? (
+                          <img
+                            src={formatAssetUrl(member.avatarUrl)}
+                            alt={member.name || member.email}
+                            className="w-9 h-9 rounded-full object-cover border border-gray-200 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-gray-100 text-gray-700 font-bold text-xs flex items-center justify-center shrink-0">
+                            {(member.name || member.email || "?")[0].toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-bold text-gray-900 truncate">
+                              {member.name || "No name set"}
+                            </span>
+                            {member.userRole && (
+                              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
+                                {member.userRole}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-gray-500 truncate">{member.email}</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+                        <span className="text-[10px] text-gray-400 font-medium whitespace-nowrap text-right">
+                          Joined{" "}
+                          {new Date(member.joinedAt).toLocaleString("en-IN", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                            hour12: true,
+                          })}
+                        </span>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={commMemberActionId === member.userId}
+                            onClick={() => handleRemoveCommunityMember(member)}
+                            className="px-2 py-1 rounded-lg text-[10px] font-bold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Pagination Footer */}
+            {commMembersMeta.totalPages > 1 && (
+              <div className="px-6 py-3 border-t border-gray-100 flex items-center justify-between text-xs bg-gray-50/70 shrink-0">
+                <span className="text-gray-500 font-medium">
+                  Page {commMembersMeta.page} of {commMembersMeta.totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={commMembersMeta.page <= 1 || commMembersLoading}
+                    onClick={() => fetchCommunityMembers(membersModalComm.slug, commMembersMeta.page - 1, commMembersSearch)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                  </button>
+                  <button
+                    type="button"
+                    disabled={commMembersMeta.page >= commMembersMeta.totalPages || commMembersLoading}
+                    onClick={() => fetchCommunityMembers(membersModalComm.slug, commMembersMeta.page + 1, commMembersSearch)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    Next <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Community Posts Moderation Modal */}
+      {postsModalComm && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPostsModalComm(null)}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl border border-gray-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-4 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-gray-900 truncate">
+                  {postsModalComm.name} — Posts
+                </h3>
+                <p className="text-[11px] text-gray-500 font-mono truncate">
+                  /communities/{postsModalComm.slug} · {commPostsMeta.total} post{commPostsMeta.total === 1 ? "" : "s"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPostsModalComm(null)}
+                className="p-2 text-gray-400 hover:text-gray-800 hover:bg-gray-100 rounded-full transition-colors cursor-pointer shrink-0"
+                aria-label="Close posts modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Filters & Search */}
+            <div className="px-6 py-3 border-b border-gray-100 bg-gray-50/70 flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(["ALL", "ACTIVE", "REMOVED"] as const).map((statusKey) => (
+                  <button
+                    key={statusKey}
+                    type="button"
+                    onClick={() => {
+                      setCommPostsStatus(statusKey);
+                      fetchCommunityPosts(postsModalComm.slug, 1, statusKey, commPostsSearch);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                      commPostsStatus === statusKey
+                        ? "bg-black text-white"
+                        : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-100"
+                    }`}
+                  >
+                    {statusKey === "ALL" ? "All" : statusKey === "ACTIVE" ? "Active" : "Removed"}
+                  </button>
+                ))}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  fetchCommunityPosts(postsModalComm.slug, 1, commPostsStatus, commPostsSearch);
+                }}
+                className="flex items-center gap-2 flex-1"
+              >
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={commPostsSearch}
+                    onChange={(e) => setCommPostsSearch(e.target.value)}
+                    placeholder="Search posts by title or author..."
+                    className="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-black"
+                  />
+                </div>
+                <Button type="submit" variant="primary" size="sm" className="h-8 px-3.5 rounded-xl text-xs font-semibold cursor-pointer">
+                  Search
+                </Button>
+              </form>
+            </div>
+
+            {/* Posts List */}
+            <div className="flex-1 overflow-y-auto px-6 py-4">
+              {commPostsLoading ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-gray-500">
+                  <Loader2 className="w-6 h-6 animate-spin text-black" />
+                  <p className="text-xs font-medium">Loading posts...</p>
+                </div>
+              ) : commPosts.length === 0 ? (
+                <div className="py-12 text-center">
+                  <MessageSquare className="w-9 h-9 mx-auto text-gray-300 mb-2" />
+                  <p className="text-sm font-semibold text-gray-700">No posts found</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-100">
+                  {commPosts.map((post) => (
+                    <div key={post.id} className="py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                          {post.isPinned && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                              Pinned
+                            </span>
+                          )}
+                          {post.isLocked && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-gray-200 text-gray-700">
+                              Locked
+                            </span>
+                          )}
+                          {post.status === "REMOVED" && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
+                              Removed
+                            </span>
+                          )}
+                          {post.flair && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">
+                              {post.flair}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs sm:text-sm font-bold text-gray-900 break-words">{post.title}</p>
+                        <p className="text-[11px] text-gray-500 mt-0.5">
+                          By {post.authorName || post.authorEmail} ·{" "}
+                          {new Date(post.createdAt).toLocaleString("en-IN", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                            hour12: true,
+                          })}{" "}
+                          · {post.upvotes ?? 0} votes · {post.commentCount ?? 0} comments
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                        <Link
+                          href={`/communities/${postsModalComm.slug}/posts/${post.id}`}
+                          target="_blank"
+                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
+                        >
+                          Open
+                        </Link>
+                        {post.status !== "REMOVED" && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={commPostActionId === post.id}
+                              onClick={() => handleCommunityPostModeration(post, "pin")}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer disabled:opacity-50"
+                            >
+                              {post.isPinned ? "Unpin" : "Pin"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={commPostActionId === post.id}
+                              onClick={() => handleCommunityPostModeration(post, "lock")}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-gray-200 bg-gray-100 text-gray-800 hover:bg-gray-200 cursor-pointer disabled:opacity-50"
+                            >
+                              {post.isLocked ? "Unlock" : "Lock"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={commPostActionId === post.id}
+                              onClick={() => handleCommunityPostModeration(post, "remove")}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
+                            >
+                              Remove
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Pagination Footer */}
+            {commPostsMeta.totalPages > 1 && (
+              <div className="px-6 py-3 border-t border-gray-100 flex items-center justify-between text-xs bg-gray-50/70 shrink-0">
+                <span className="text-gray-500 font-medium">
+                  Page {commPostsMeta.page} of {commPostsMeta.totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={commPostsMeta.page <= 1 || commPostsLoading}
+                    onClick={() => fetchCommunityPosts(postsModalComm.slug, commPostsMeta.page - 1, commPostsStatus, commPostsSearch)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                  </button>
+                  <button
+                    type="button"
+                    disabled={commPostsMeta.page >= commPostsMeta.totalPages || commPostsLoading}
+                    onClick={() => fetchCommunityPosts(postsModalComm.slug, commPostsMeta.page + 1, commPostsStatus, commPostsSearch)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    Next <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
