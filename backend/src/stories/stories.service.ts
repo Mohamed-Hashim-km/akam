@@ -16,6 +16,7 @@ import { RevalidateService } from '../common/revalidate/revalidate.service.js';
 import { CreateStoryDto } from './dto/create-story.dto.js';
 import { UpdateStoryDto } from './dto/update-story.dto.js';
 import { ReviewStoryDto } from './dto/review-story.dto.js';
+import { manglishPattern } from './manglish-search.js';
 
 function slugify(text: string): string {
   return text
@@ -253,9 +254,17 @@ export class StoriesService {
       whereSql += ` AND LOWER(s.category) = LOWER($${params.length})`;
     }
 
-    if (search && search.trim()) {
-      params.push(`%${search.trim()}%`);
-      whereSql += ` AND (s.title ILIKE $${params.length} OR u.name ILIKE $${params.length} OR s.category ILIKE $${params.length})`;
+    const term = search?.trim();
+    if (term) {
+      const fields = ['s.title', 'u.name', 's.category'];
+      const literal = params.push(`%${term.replace(/[\\%_]/g, '\\$&')}%`);
+      const matches = fields.map(field => `${field} ILIKE $${literal}`);
+      const pattern = manglishPattern(term);
+      if (pattern) {
+        const phonetic = params.push(pattern);
+        matches.push(...fields.map(field => `${field} ~ $${phonetic}`));
+      }
+      whereSql += ` AND (${matches.join(' OR ')})`;
     }
 
     const countRow = await this.prisma.queryOne<{ count: string }>(

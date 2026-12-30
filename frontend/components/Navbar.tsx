@@ -208,34 +208,35 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   // Live search effect
   useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.trim().length < 2) {
-      setSearchResults([]);
-      setIsSearching(false);
-      setShowSearchDropdown(false);
-      return;
-    }
+    const term = searchQuery.trim();
+    if ((!searchOpen && !mobileSearchOpen) || term.length < 2) return;
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setIsSearching(true);
       setShowSearchDropdown(true);
       try {
         const res = await apiFetch(
-          `${API_BASE_URL}/stories?status=APPROVED&limit=5&search=${encodeURIComponent(searchQuery.trim())}`
+          `${API_BASE_URL}/stories?status=APPROVED&limit=5&search=${encodeURIComponent(term)}`,
+          { signal: controller.signal }
         );
         if (res.ok) {
           const json = await res.json();
           const data = json.data || (Array.isArray(json) ? json : []);
-          setSearchResults(data);
+          if (!controller.signal.aborted) setSearchResults(data);
         }
       } catch (err) {
-        console.error("Live search failed", err);
+        if (!controller.signal.aborted) console.error("Live search failed", err);
       } finally {
-        setIsSearching(false);
+        if (!controller.signal.aborted) setIsSearching(false);
       }
     }, 300);
 
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, searchOpen, mobileSearchOpen]);
 
   useEffect(() => {
     loadUserData();
@@ -328,10 +329,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         setProfileDropdownOpen(false);
       }
       if (
-        searchRef.current &&
-        !searchRef.current.contains(event.target as Node) &&
-        mobileSearchRef.current &&
-        !mobileSearchRef.current.contains(event.target as Node)
+        !searchRef.current?.contains(event.target as Node) &&
+        !mobileSearchRef.current?.contains(event.target as Node)
       ) {
         setShowSearchDropdown(false);
       }
@@ -741,26 +740,24 @@ export const Navbar: React.FC<NavbarProps> = ({
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setSearchQuery(val);
+    setSearchResults([]);
+    setShowSearchDropdown(false);
     if (onSearch) onSearch(val);
+  };
+
+  const closeSearch = () => {
+    setShowSearchDropdown(false);
+    setSearchOpen(false);
+    setMobileSearchOpen(false);
+    setMobileMenuOpen(false);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
-    setShowSearchDropdown(false);
-    setSearchOpen(false);
-    setMobileSearchOpen(false);
-    setMobileMenuOpen(false);
+    closeSearch();
     if (onSearch) onSearch(searchQuery.trim());
     router.push(`/works?search=${encodeURIComponent(searchQuery.trim())}`);
-  };
-
-  const handleSelectSearchResult = (slugOrId: string) => {
-    setShowSearchDropdown(false);
-    setSearchOpen(false);
-    setMobileSearchOpen(false);
-    setMobileMenuOpen(false);
-    router.push(`/works/${slugOrId}`);
   };
 
   const handleStartWriting = () => {
@@ -842,6 +839,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <Search className="absolute left-3 w-4 h-4 text-gray-400 pointer-events-none" />
                     <input
                       type="text"
+                      aria-label="Search works in Malayalam, Manglish or English"
                       placeholder="Search works..."
                       value={searchQuery}
                       onChange={handleSearchChange}
@@ -850,10 +848,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     />
                     <button
                       type="button"
-                      onClick={() => {
-                        setSearchOpen(false);
-                        setShowSearchDropdown(false);
-                      }}
+                      onClick={closeSearch}
+                      aria-label="Close search"
                       className="absolute right-2.5 p-1 text-gray-400 hover:text-gray-600 rounded-full cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -892,15 +888,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </div>
                       ) : (
                         searchResults.map((story) => (
-                          <div
+                          <Link
                             key={story.id}
-                            onClick={() => handleSelectSearchResult(story.slug || story.id)}
+                            href={`/works/${story.slug || story.id}`}
+                            prefetch={false}
+                            onClick={closeSearch}
                             className="p-3 hover:bg-gray-50 flex items-center gap-3 transition-colors cursor-pointer group"
                           >
                             <div className="relative w-9 aspect-[3/4] rounded-lg overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
                               <Image
                                 src={story.coverImageUrl || "/images/stories/ramachi.jpg"}
-                                alt={story.title}
+                                alt=""
                                 fill
                                 unoptimized
                                 className="object-cover object-top group-hover:scale-105 transition-transform"
@@ -915,7 +913,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               </p>
                             </div>
                             <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-gray-900 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                          </div>
+                          </Link>
                         ))
                       )}
                     </div>
@@ -1108,6 +1106,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <Search className="absolute left-3.5 w-4 h-4 text-gray-400 pointer-events-none" />
                   <input
                     type="text"
+                    aria-label="Search works in Malayalam, Manglish or English"
                     placeholder="Search works..."
                     value={searchQuery}
                     onChange={handleSearchChange}
@@ -1121,6 +1120,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setSearchQuery("");
                         setShowSearchDropdown(false);
                       }}
+                      aria-label="Clear search"
                       className="absolute right-3 p-1 text-gray-400 hover:text-gray-600 rounded-full cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -1129,10 +1129,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </form>
 
                 <button
-                  onClick={() => {
-                    setMobileSearchOpen(false);
-                    setShowSearchDropdown(false);
-                  }}
+                  onClick={closeSearch}
                   className="text-xs font-semibold text-gray-600 hover:text-black px-2.5 py-2 rounded-lg cursor-pointer shrink-0"
                 >
                   Cancel
@@ -1161,15 +1158,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </div>
                     ) : (
                       searchResults.map((story) => (
-                        <div
+                        <Link
                           key={story.id}
-                          onClick={() => handleSelectSearchResult(story.slug || story.id)}
+                          href={`/works/${story.slug || story.id}`}
+                          prefetch={false}
+                          onClick={closeSearch}
                           className="p-3 hover:bg-gray-50 flex items-center gap-3 transition-colors cursor-pointer group"
                         >
                           <div className="relative w-9 aspect-[3/4] rounded-lg overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
                             <Image
                               src={story.coverImageUrl || "/images/stories/ramachi.jpg"}
-                              alt={story.title}
+                              alt=""
                               fill
                               unoptimized
                               className="object-cover object-top group-hover:scale-105 transition-transform"
@@ -1184,7 +1183,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             </p>
                           </div>
                           <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-gray-900 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                        </div>
+                        </Link>
                       ))
                     )}
                   </div>
