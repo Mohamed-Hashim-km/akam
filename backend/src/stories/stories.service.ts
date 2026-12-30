@@ -17,15 +17,7 @@ import { CreateStoryDto } from './dto/create-story.dto.js';
 import { UpdateStoryDto } from './dto/update-story.dto.js';
 import { ReviewStoryDto } from './dto/review-story.dto.js';
 import { manglishPattern } from './manglish-search.js';
-
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
-}
+import { numberedSlug, storySlug } from './story-slug.js';
 
 type StoryRow = {
   id: string;
@@ -338,7 +330,7 @@ export class StoriesService {
          u."isShadowBanned" AS "authorIsShadowBanned"
        FROM story s
        JOIN "user" u ON u.id = s."authorId"
-       WHERE s.id = $1 OR s.slug = $1
+       WHERE s.id = $1 OR s.slug = $1 OR s."legacySlug" = $1
        LIMIT 1`,
       [idOrSlug],
     );
@@ -498,17 +490,17 @@ export class StoriesService {
         ? dto.status
         : 'DRAFT';
 
-    const baseSlug = slugify(dto.title);
-    let slug = baseSlug;
-    let counter = 0;
+    const baseSlug = storySlug(dto.title);
+    let number = 1;
+    let slug = numberedSlug(baseSlug, number);
     while (true) {
       const existing = await this.prisma.queryOne<{ id: string }>(
-        `SELECT id FROM story WHERE slug = $1 LIMIT 1`,
+        `SELECT id FROM story WHERE slug = $1 OR "legacySlug" = $1 LIMIT 1`,
         [slug],
       );
       if (!existing) break;
-      counter++;
-      slug = `${baseSlug}-${counter}`;
+      number++;
+      slug = numberedSlug(baseSlug, number);
     }
 
     const isPaintingOrVideo = dto.submissionType === 'PAINTING' || dto.submissionType === 'VIDEO';

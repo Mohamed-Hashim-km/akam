@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import pg from 'pg';
 import type { QueryResultRow } from 'pg';
+import { numberedSlug, storySlug } from '../../stories/story-slug.js';
 
 const { Pool } = pg;
 
@@ -40,6 +41,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       await client.query('ALTER TABLE story ALTER COLUMN category DROP NOT NULL;');
       await client.query('ALTER TABLE story ADD COLUMN IF NOT EXISTS "isFeatured" BOOLEAN DEFAULT false;');
       await client.query('ALTER TABLE story ADD COLUMN IF NOT EXISTS "commentsEnabled" BOOLEAN NOT NULL DEFAULT true;');
+      await client.query('ALTER TABLE story ADD COLUMN IF NOT EXISTS "legacySlug" TEXT;');
+      await client.query('CREATE UNIQUE INDEX IF NOT EXISTS story_legacy_slug_key ON story("legacySlug");');
+      await this.backfillBrokenStorySlugs(client);
       await client.query(`ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'EXHIBITION';`);
       await client.query(`ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'FILM_SCREENING';`);
       await client.query(`ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'OTHER';`);
@@ -158,6 +162,68 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       this.logger.log('✅ Database connection established and schema verified');
     } catch (error) {
       this.logger.error('❌ Failed to connect to database', error);
+    }
+  }
+
+  // One-time idempotent startup migration: renames broken legacy slugs (e.g. /-13, empty)
+  // to readable Manglish slugs while preserving old URLs in story."legacySlug".
+  private async backfillBrokenStorySlugs(client: pg.PoolClient): Promise<void> {
+    try {
+      const check = await client.query(
+        `SELECT 1 FROM story WHERE slug = '' OR slug ~ '^-\\d*$' OR slug LIKE '-%' LIMIT 1`,
+      );
+      if (check.rowCount === 0) return;
+
+      await client.query('BEGIN');
+      try {
+        // Prevent concurrent PM2 instances from racing on boot
+        await client.query('SELECT pg_advisory_xact_lock(72910421)');
+
+        const { rows } = await client.query<{ id: string; title: string; slug: string }>(
+          `SELECT id, title, slug
+           FROM story
+           WHERE slug = '' OR slug ~ '^-\\d*$' OR slug LIKE '-%'
+           ORDER BY "createdAt" ASC`,
+        );
+        if (rows.length === 0) {
+          await client.query('COMMIT');
+          return;
+        }
+
+        const usedRes = await client.query<{ s: string }>(
+          `SELECT slug AS s FROM story
+           UNION
+           SELECT "legacySlug" AS s FROM story WHERE "legacySlug" IS NOT NULL`,
+        );
+        const used = new Set(usedRes.rows.map((r) => r.s));
+
+        for (const row of rows) {
+          const base = storySlug(row.title);
+          let num = 1;
+          let candidate = numberedSlug(base, num);
+          while (used.has(candidate)) {
+            num++;
+            candidate = numberedSlug(base, num);
+          }
+          used.add(candidate);
+          await client.query(
+            `UPDATE story
+             SET "legacySlug" = COALESCE("legacySlug", slug),
+                 slug = $1,
+                 "updatedAt" = now()
+             WHERE id = $2`,
+            [candidate, row.id],
+          );
+        }
+
+        await client.query('COMMIT');
+        this.logger.log(`Auto-migrated ${rows.length} legacy story slug(s) to Manglish URLs (old slugs saved in legacySlug).`);
+      } catch (innerErr) {
+        await client.query('ROLLBACK');
+        throw innerErr;
+      }
+    } catch (err: any) {
+      this.logger.warn(`Skipping automatic legacy slug backfill: ${err.message}`);
     }
   }
 

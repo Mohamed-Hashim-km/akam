@@ -85,6 +85,7 @@ model Story {
   id             String         @id @default(uuid())
   title          String
   slug           String         @unique
+  legacySlug     String?        @unique
   description    String?        @db.Text
   content        String         @default("") @db.Text
   coverImageUrl  String?
