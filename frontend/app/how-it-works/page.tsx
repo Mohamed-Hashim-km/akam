@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "How it works — AKAM Digital",
+  title: "How it works",
   description: "Step-by-step guides with screenshots for AKAM Digital readers and authors.",
   alternates: { canonical: "https://akamdigital.in/how-it-works" },
 };
