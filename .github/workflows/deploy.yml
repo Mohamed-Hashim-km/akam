@@ -36,7 +36,9 @@ jobs:
       - name: Sync Code to Application Directory
         run: |
           echo "📦 Syncing repository code to /var/www/akam-digital..."
+          # Uploaded files are excluded by folder name, so the code folder with the same name must be included first
           rsync -av --delete \
+            --include '/backend/src/uploads/' \
             --exclude '.git' \
             --exclude '.github' \
             --exclude '.env*' \
