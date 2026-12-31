@@ -69,6 +69,7 @@ export default function AuthHeroWrapper({ initialIsLoggedIn = false }: AuthHeroW
           setVerifiedState(false);
           document.documentElement.classList.remove("akam-logged-in");
           document.cookie = "akam_logged_in=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0";
+          void fetch("/api/preview-bypass", { method: "DELETE" }).catch(() => {});
           localStorage.removeItem("akam_user");
           localStorage.removeItem("akam_token");
           window.dispatchEvent(new Event("akam_user_updated"));

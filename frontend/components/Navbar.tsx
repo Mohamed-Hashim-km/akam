@@ -785,6 +785,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     localStorage.removeItem("akam_user");
     localStorage.removeItem("akam_token");
     document.cookie = "akam_logged_in=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0";
+    void fetch("/api/preview-bypass", { method: "DELETE" }).catch(() => {});
     if (typeof document !== "undefined") {
       document.documentElement.classList.remove("akam-logged-in");
     }

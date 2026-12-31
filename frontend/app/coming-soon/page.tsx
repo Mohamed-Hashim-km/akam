@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import akamLogo from "@/public/images/akamdigital.png";
 import ComingSoonCountdown from "@/components/ComingSoonCountdown";
+import ComingSoonBypassCheck from "@/components/ComingSoonBypassCheck";
 
 export const metadata: Metadata = {
   title: "Coming Soon — AKAM Digital",
@@ -33,6 +34,7 @@ const SOCIAL_LINKS = [
 export default function ComingSoonPage() {
   return (
     <div className="min-h-screen w-full bg-white text-dark-text font-poppins flex flex-col">
+      <ComingSoonBypassCheck />
       {/* Signature AKAM 3-color hairline ribbon */}
       <div
         aria-hidden="true"

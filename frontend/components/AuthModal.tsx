@@ -6,6 +6,7 @@ import { X, Mail, Phone, User, KeyRound, ArrowRight, ArrowLeft, CheckCircle2, Al
 import Button from "./ui/Button";
 
 import { API_BASE_URL, apiFetch } from "@/lib/config";
+import { isComingSoonBypassEmail } from "@/lib/comingSoonBypass";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -63,6 +64,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
     if (token) {
       localStorage.setItem("akam_token", token);
+      if (isComingSoonBypassEmail(userData?.email)) {
+        void fetch("/api/preview-bypass", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        }).catch(() => {});
+      } else {
+        void fetch("/api/preview-bypass", { method: "DELETE" }).catch(() => {});
+      }
     }
     document.cookie = "akam_logged_in=true; path=/; max-age=604800; SameSite=Lax";
     if (typeof document !== "undefined") {
