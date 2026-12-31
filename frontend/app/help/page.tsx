@@ -8,7 +8,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "https://akamdigital.in/help" },
 };
 
-type Step = { title: string; text: string; image: string };
+// Every image has a computer version and a phone version named "m-…"
+type Step = { title: string; text: string; image: string; phoneText?: string };
 type Guide = { id: string; title: string; steps: Step[] };
 
 const readers: Guide[] = [
@@ -16,7 +17,7 @@ const readers: Guide[] = [
     id: "sign-in",
     title: "Create an account or sign in",
     steps: [
-      { title: "Choose Sign in", text: "Select Sign in at the top of the page (the sign-in window may also open by itself). There is no password to remember.", image: "r1-signin-button" },
+      { title: "Choose Sign in", text: "Select Sign in at the top of the page (the sign-in window may also open by itself). There is no password to remember.", image: "r1-signin-button", phoneText: "Open the menu at the top right and tap Sign in (the sign-in window may also open by itself). There is no password to remember." },
       { title: "Enter your email", text: "Type your email address and select Continue.", image: "r2-email" },
       { title: "New here? Add your details", text: "Add your name and phone number, accept the Privacy Policy and Terms, then select Continue & Send Code.", image: "r3-details" },
       { title: "Enter the code", text: "We email you a 6-digit code. Enter it and select Verify & Sign In. The code works for 5 minutes. If it does not arrive, check your spam folder or send it again after 30 seconds.", image: "r4-code" },
@@ -27,7 +28,7 @@ const readers: Guide[] = [
     title: "Read, save and comment",
     steps: [
       { title: "Pick a work", text: "Browse the works page, filter by format or search by title or author, then select a card to open it.", image: "r5-works" },
-      { title: "Like or save it", text: "At the end of a work, select the heart to like it or Save to keep it for later.", image: "r6-save" },
+      { title: "Like or save it", text: "At the end of a work, select the heart to like it or Save to keep it for later.", image: "r6-save", phoneText: "At the end of a work, tap the heart to like it or the bookmark icon to save it for later." },
       { title: "Join the discussion", text: "Write in the Discussion box and select Post Comment.", image: "r7-comment" },
     ],
   },
@@ -35,7 +36,7 @@ const readers: Guide[] = [
     id: "magazine",
     title: "Read the e-magazine",
     steps: [
-      { title: "Open E-Magazine", text: "Choose E-Magazine in the menu, then Read Latest Edition. Older issues are under Previous Editions. If you are asked to subscribe, choose a pass to continue.", image: "r8-emag" },
+      { title: "Open E-Magazine", text: "Choose E-Magazine in the menu, then Read Latest Edition. Older issues are under Previous Editions. If you are asked to subscribe, choose a pass to continue.", image: "r8-emag", phoneText: "Open the menu and choose E-Magazine, then tap Read Latest Edition. Older issues are under Previous Editions. If you are asked to subscribe, choose a pass to continue." },
     ],
   },
   {
@@ -59,7 +60,7 @@ const authors: Guide[] = [
     id: "submit",
     title: "Submit your work",
     steps: [
-      { title: "Start a submission", text: "Sign in, open your profile from the round icon at the top and select Submit New Work. You become an author when you submit your first work.", image: "a1-profile" },
+      { title: "Start a submission", text: "Sign in, open your profile from the round icon at the top and select Submit New Work. You become an author when you submit your first work.", image: "a1-profile", phoneText: "Sign in, open the menu, tap your name to open your profile and tap Submit New Work. You become an author when you submit your first work." },
       { title: "Choose what you are sharing", text: "Pick Article, Visual Arts or Video. Videos are shared as YouTube links and must be under 30 minutes.", image: "a2-type" },
       { title: "Add the details", text: "Choose a category, type a title and upload a cover image. A portrait image (3:4) in JPG, PNG or WebP, up to 10 MB, works best.", image: "a3-cover" },
       { title: "Write and submit", text: "Write your piece and use Reader Preview to check it. Select Save Draft to finish later, or Submit for Review to send it to the editors.", image: "a4-submit" },
@@ -70,7 +71,7 @@ const authors: Guide[] = [
     title: "Follow your submission",
     steps: [
       { title: "Check the status", text: "Your profile lists every work. In Review means the editors are reading it. Published means readers can see it.", image: "a5-status" },
-      { title: "If changes are needed", text: "A work marked Rejected can be changed and sent again. Check the bell icon for messages from the editors, then select Edit Draft.", image: "a6-revise" },
+      { title: "If changes are needed", text: "A work marked Rejected can be changed and sent again. Check the bell icon for messages from the editors, then select Edit Draft.", image: "a6-revise", phoneText: "A work marked Rejected can be changed and sent again. Check the bell icon at the top for messages from the editors, then tap Edit Draft." },
       { title: "Keep your profile up to date", text: "Select Edit Profile to change your name or short bio. Use the button on your picture to upload a new photo.", image: "a7-edit" },
     ],
   },
@@ -92,10 +93,28 @@ function GuideSection({ heading, guides }: { heading: string; guides: Guide[] })
                   </span>
                   <div>
                     <h4 className="text-lg font-medium">{step.title}</h4>
-                    <p className="text-gray-600 leading-relaxed">{step.text}</p>
+                    {step.phoneText ? (
+                      <>
+                        <p className="text-gray-600 leading-relaxed sm:hidden">{step.phoneText}</p>
+                        <p className="text-gray-600 leading-relaxed hidden sm:block">{step.text}</p>
+                      </>
+                    ) : (
+                      <p className="text-gray-600 leading-relaxed">{step.text}</p>
+                    )}
                   </div>
                 </div>
-                <a href={`/help/${step.image}.jpg`} target="_blank" rel="noopener noreferrer" className="block">
+                {/* Lazy images that are hidden are not downloaded, so each screen size loads only its own */}
+                <a href={`/help/m-${step.image}.jpg`} target="_blank" rel="noopener noreferrer" className="block sm:hidden">
+                  <Image
+                    src={`/help/m-${step.image}.jpg`}
+                    alt={`Phone screenshot: ${step.title}`}
+                    width={780}
+                    height={1560}
+                    sizes="320px"
+                    className="w-full max-w-[320px] h-auto mx-auto rounded-2xl border border-gray-200 shadow-sm"
+                  />
+                </a>
+                <a href={`/help/${step.image}.jpg`} target="_blank" rel="noopener noreferrer" className="hidden sm:block">
                   <Image
                     src={`/help/${step.image}.jpg`}
                     alt={`Screenshot: ${step.title}`}
@@ -120,8 +139,8 @@ export default function HelpPage() {
       <section className="bg-[#DBF4FF] px-4 py-16 sm:py-20 text-center">
         <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight mb-4">Help & Tutorials</h1>
         <p className="max-w-2xl mx-auto text-gray-700 leading-relaxed">
-          Simple steps for readers and authors. The screenshots show sample content from a computer; on a phone, the same
-          options may be inside the menu. Select a screenshot to enlarge it.
+          Simple steps for readers and authors, with screenshots for your screen size. The pictures show sample
+          content. Select a screenshot to enlarge it.
         </p>
       </section>
 
