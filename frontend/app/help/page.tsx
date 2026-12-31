@@ -40,13 +40,6 @@ const readers: Guide[] = [
     ],
   },
   {
-    id: "student",
-    title: "Apply for a free student pass",
-    steps: [
-      { title: "Send your student ID", text: "Student passes are offered while paid subscriptions are on. If you see the free student pass option on the Plans page or the subscription window, choose it. Enter your name, college and email, add a clear photo of your student ID card and submit. An editor checks each application. Your ID card is visible only to editors.", image: "r9-student" },
-    ],
-  },
-  {
     id: "communities",
     title: "Join a community",
     steps: [
