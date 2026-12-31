@@ -1015,8 +1015,8 @@ export class EventsService {
       }
     }
 
-    if (dto.imageSrc !== undefined && dto.imageSrc !== existing.imageSrc && existing.imageSrc) {
-      this.uploadsService.deleteFileByUrl(existing.imageSrc);
+    if (dto.imageSrc !== undefined) {
+      this.uploadsService.deleteReplacedFile(existing.imageSrc, dto.imageSrc);
     }
 
     const row = await this.prisma.queryOne<EventItem>(

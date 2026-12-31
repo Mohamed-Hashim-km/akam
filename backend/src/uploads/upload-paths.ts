@@ -46,6 +46,33 @@ export function blockPrivateUploads(req: { path: string }, res: any, next: () =>
   next();
 }
 
+/** Added to links of images that are only on this server, so they are not pointed at the public bucket. */
+export const ON_SERVER_MARKER = '?stored=server';
+
+/**
+ * JSON replacer for API responses: old image links that point at this server are sent out with
+ * their public bucket address. The database keeps the old link. Private files are never changed.
+ */
+export function publicImageLinks(
+  storage: { enabled: boolean; publicUrl(key: string): string },
+  backendUrl: string,
+): ((key: string, value: unknown) => unknown) | undefined {
+  if (!storage.enabled) return undefined;
+  const base = `${backendUrl.replace(/\/+$/, '')}/uploads/`;
+  const link = new RegExp(
+    `${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}((?:${PUBLIC_UPLOAD_FOLDERS.join('|')})/[\\w.%-]+)(?![\\w.%/?-])`,
+    'g',
+  );
+  return (_key, value) =>
+    typeof value === 'string' && value.includes(base)
+      ? value.replace(link, (_match, key: string) => storage.publicUrl(decodeKey(key)))
+      : value;
+}
+
+function decodeKey(key: string): string {
+  return normalizeUploadPath(key) ?? key;
+}
+
 /**
  * Express middleware for /uploads, placed after the static files: sends old image links
  * to the public bucket once the file is no longer on this server.

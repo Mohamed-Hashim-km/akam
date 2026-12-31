@@ -167,8 +167,8 @@ export class ReviewsService implements OnModuleInit {
   async update(id: string, dto: UpdateReviewDto, actorId?: string): Promise<ReviewItem> {
     const existing = await this.findOne(id);
 
-    if (dto.image !== undefined && dto.image !== existing.image && existing.image) {
-      this.uploadsService.deleteFileByUrl(existing.image);
+    if (dto.image !== undefined) {
+      this.uploadsService.deleteReplacedFile(existing.image, dto.image);
     }
 
     const name = dto.name !== undefined ? dto.name.trim() : existing.name;

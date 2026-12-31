@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, vi } from 'vitest';
 import { UploadsService } from './uploads.service.js';
-import { redirectToPublicStorage } from './upload-paths.js';
+import { publicImageLinks, redirectToPublicStorage } from './upload-paths.js';
 
 const setup = () => {
   const storage = {
@@ -41,7 +41,7 @@ describe('UploadsService with R2', () => {
       const { uploads, storage } = setup();
       storage.put.mockRejectedValue(new Error('R2 is down'));
       const url = await uploads.uploadFile(image, 'covers', 'a');
-      expect(url).toMatch(/^https:\/\/api\.example\.com\/uploads\/covers\/a_\d+\.png$/);
+      expect(url).toMatch(/^https:\/\/api\.example\.com\/uploads\/covers\/a_\d+\.png\?stored=server$/);
       expect(fs.readFileSync(path.join(dir, new URL(url).pathname), 'utf8')).toBe('png');
     } finally {
       cwd.mockRestore();
@@ -55,6 +55,27 @@ describe('UploadsService with R2', () => {
       '![](https://media.example.com/inline-images/new.png) ![](https://api.example.com/uploads/inline-images/old.png) https://other.com/x.png',
     );
     expect(storage.delete.mock.calls.map((c) => c[0])).toEqual(['inline-images/new.png', 'inline-images/old.png']);
+  });
+
+  it('keeps a file when only its address changed', () => {
+    const { uploads, storage } = setup();
+    const old = 'https://api.example.com/uploads/avatars/a.png';
+    uploads.deleteReplacedFile(old, 'https://media.example.com/avatars/a.png');
+    uploads.deleteReplacedFile('https://media.example.com/avatars/a.png', old);
+    uploads.deleteReplacedFile(old, old);
+    uploads.deleteReplacedFile(null, old);
+    expect(storage.delete).not.toHaveBeenCalled();
+
+    uploads.deleteReplacedFile(old, 'https://media.example.com/avatars/b.png');
+    uploads.deleteReplacedFile('https://media.example.com/covers/c.png', '');
+    expect(storage.delete.mock.calls.map((c) => c[0])).toEqual(['avatars/a.png', 'covers/c.png']);
+  });
+
+  it('finds a file in content by either address', () => {
+    const { uploads } = setup();
+    const content = '![](https://media.example.com/covers/a.png)';
+    expect(uploads.contentUsesFile(content, 'https://api.example.com/uploads/covers/a.png')).toBe(true);
+    expect(uploads.contentUsesFile(content, 'https://api.example.com/uploads/covers/b.png')).toBe(false);
   });
 
   it('does not delete private files through links in user content', () => {
@@ -80,5 +101,33 @@ describe('redirectToPublicStorage', () => {
     expect(request('/covers/a.jpg')).toBe('https://media.example.com/covers/a.jpg');
     expect(request('/pdfs/a.pdf')).toBe('next');
     expect(request('/unknown/a.jpg')).toBe('next');
+  });
+});
+
+describe('publicImageLinks', () => {
+  const send = (value: unknown, enabled = true) =>
+    JSON.parse(JSON.stringify(value, publicImageLinks({ ...setup().storage, enabled }, 'https://api.example.com/')));
+  const old = 'https://api.example.com/uploads/';
+
+  it('points old image links at the public bucket, also inside story text', () => {
+    expect(send({ a: `${old}avatars/a_1.jpg`, list: [{ html: `<img src="${old}inline-images/b.png"> ![](${old}covers/c.png)` }] })).toEqual({
+      a: 'https://media.example.com/avatars/a_1.jpg',
+      list: [{ html: '<img src="https://media.example.com/inline-images/b.png"> ![](https://media.example.com/covers/c.png)' }],
+    });
+  });
+
+  it.each([
+    `${old}pdfs/a.pdf`,
+    `${old}student-ids/a.png`,
+    `${old}covers/../pdfs/a.pdf`,
+    `${old}covers/a.png?stored=server`,
+    'https://other.com/uploads/covers/a.png',
+    'https://media.example.com/covers/a.png',
+  ])('leaves %s alone', (link) => {
+    expect(send({ link })).toEqual({ link });
+  });
+
+  it('changes nothing without R2', () => {
+    expect(send({ a: `${old}covers/a.png` }, false)).toEqual({ a: `${old}covers/a.png` });
   });
 });
