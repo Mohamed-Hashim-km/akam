@@ -1,0 +1,25 @@
+name: Copy Uploads to R2
+
+# Started by hand from the Actions tab. "check" only reports what would happen.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check only reports, copy does the work
+        type: choice
+        options: [check, copy]
+        default: check
+
+concurrency: copy-uploads-to-r2
+
+jobs:
+  copy:
+    runs-on: [self-hosted, akam-vps]
+    timeout-minutes: 60
+    env:
+      MODE: ${{ inputs.mode }}
+    steps:
+      - name: Copy uploads
+        run: |
+          cd /var/www/akam-digital/backend
+          node --env-file=.env scripts/copy-uploads-to-r2.mjs "$MODE"

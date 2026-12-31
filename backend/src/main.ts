@@ -6,7 +6,8 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import * as path from 'path';
 import { AppModule } from './app.module.js';
-import { blockPrivateUploads } from './uploads/upload-paths.js';
+import { blockPrivateUploads, redirectToPublicStorage } from './uploads/upload-paths.js';
+import { R2StorageService } from './uploads/r2-storage.service.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -60,7 +61,7 @@ async function bootstrap() {
     return false;
   };
 
-  // Private uploads (PDFs) may only be streamed by endpoints that check access, e.g. /api/editions/:id/read-pdf
+  // Private uploads (PDFs, student ID cards) may only be streamed by endpoints that check access, e.g. /api/editions/:id/read-pdf
   app.use('/uploads', blockPrivateUploads);
 
   app.useStaticAssets(uploadsPath, {
@@ -79,6 +80,8 @@ async function bootstrap() {
       res.setHeader('X-Content-Type-Options', 'nosniff');
     },
   });
+
+  app.use('/uploads', redirectToPublicStorage(app.get(R2StorageService)));
 
   // Global prefix
   app.setGlobalPrefix('api');

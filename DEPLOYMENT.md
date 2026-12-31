@@ -28,6 +28,7 @@ The repository uses **GitHub Actions** workflows located in `.github/workflows/`
      - `backend/uploads/covers`
      - `backend/uploads/inline-images`
      - `backend/uploads/pdfs`
+     - `backend/uploads/student-ids`
   3. **Backend Deployment**:
      - Runs `npm ci --prefer-offline || npm install`
      - Emits Prisma contract (`npm run contract:emit`) & syncs schema (`npm run db:update`)
@@ -54,3 +55,16 @@ pm2 logs akam-digital-web
 pm2 restart akam-digital-api --update-env
 pm2 restart akam-digital-web --update-env
 ```
+
+## File storage (Cloudflare R2)
+
+New uploads go to R2. A file keeps the same path it had under `uploads/`, for example `covers/a.jpg`.
+
+| Bucket | Folders | Access |
+|---|---|---|
+| `akam-digital-public` | avatars, covers, inline-images, books, reviews | Public at `https://media.akamdigital.in` |
+| `akam-digital-private` | pdfs, student-ids | Only through API endpoints that check access |
+
+- **Secrets:** `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` are GitHub Actions secrets. The deploy writes them to the backend `.env`.
+- **Local development:** without the R2 settings, files are saved to `backend/uploads/` as before.
+- **Old files:** run the "Copy Uploads to R2" workflow from the Actions tab, first with `check`, then with `copy`. It deletes nothing and can be run again. Files still on the server are served from there; once they are gone, old image links redirect to R2.

@@ -1,6 +1,11 @@
 import {
   Controller,
+  Get,
+  NotFoundException,
+  Param,
   Post,
+  Req,
+  Res,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -8,6 +13,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { Request, Response } from 'express';
 import { ApiTags, ApiOperation, ApiConsumes, ApiBearerAuth } from '@nestjs/swagger';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -33,6 +39,27 @@ export class UploadsController {
       `post-${Date.now()}`,
     );
     return { url };
+  }
+
+  @Post('student-id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Upload a student ID card to private storage (Public)' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadStudentId(@UploadedFile() file: Express.Multer.File) {
+    return { url: await this.uploadsService.uploadStudentId(file) };
+  }
+
+  @Get('student-id/:fileName')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('EDITOR', 'ADMIN')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'View a student ID card (Editor/Admin only)' })
+  async viewStudentId(@Param('fileName') fileName: string, @Req() req: Request, @Res() res: Response) {
+    const found =
+      /^[\w-]+\.[a-z]+$/i.test(fileName) &&
+      (await this.uploadsService.streamPrivateFile(`/uploads/student-ids/${fileName}`, req, res));
+    if (!found) throw new NotFoundException('Student ID card not found.');
   }
 
   @Post('pdf')

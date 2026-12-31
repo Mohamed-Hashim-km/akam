@@ -32,7 +32,8 @@ import {
   Calendar,
 } from "lucide-react";
 import Button from "@/components/ui/Button";
-import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
+import { API_BASE_URL, apiFetch } from "@/lib/config";
+import { StudentIdImage, StudentIdLink } from "@/components/StudentIdCard";
 import { useRouter, useSearchParams } from "next/navigation";
 
 export interface StudentApplication {
@@ -522,7 +523,7 @@ export const StudentVerificationsPanel: React.FC<StudentVerificationsPanelProps>
         const formData = new FormData();
         formData.append("file", manualIdCardFile);
 
-        const uploadRes = await fetch(`${API_BASE_URL}/uploads/image`, {
+        const uploadRes = await fetch(`${API_BASE_URL}/uploads/student-id`, {
           method: "POST",
           body: formData,
         });
@@ -1010,8 +1011,8 @@ export const StudentVerificationsPanel: React.FC<StudentVerificationsPanelProps>
                   >
                     {app.idCardUrl ? (
                       <>
-                        <img
-                          src={formatAssetUrl(app.idCardUrl)}
+                        <StudentIdImage
+                          url={app.idCardUrl}
                           alt={app.fullName}
                           className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform duration-300"
                         />
@@ -1311,16 +1312,14 @@ export const StudentVerificationsPanel: React.FC<StudentVerificationsPanelProps>
                 </button>
 
                 {selectedAppForPreview.idCardUrl && (
-                  <a
-                    href={formatAssetUrl(selectedAppForPreview.idCardUrl)}
-                    target="_blank"
-                    rel="noreferrer"
+                  <StudentIdLink
+                    url={selectedAppForPreview.idCardUrl}
                     className="p-1.5 sm:p-2 text-gray-300 hover:text-white rounded-xl bg-white/10 hover:bg-white/20 transition cursor-pointer flex items-center gap-1 text-xs"
                     title="Open original in new tab"
                   >
                     <ExternalLink className="w-4 h-4" />
                     <span className="text-[11px] hidden sm:inline">Original</span>
-                  </a>
+                  </StudentIdLink>
                 )}
 
                 <button
@@ -1340,8 +1339,8 @@ export const StudentVerificationsPanel: React.FC<StudentVerificationsPanelProps>
                   className="transition-transform duration-300 max-h-[50vh] sm:max-h-[60vh] flex items-center justify-center"
                   style={{ transform: `rotate(${imageRotation}deg)` }}
                 >
-                  <img
-                    src={formatAssetUrl(selectedAppForPreview.idCardUrl)}
+                  <StudentIdImage
+                    url={selectedAppForPreview.idCardUrl}
                     alt={selectedAppForPreview.fullName}
                     className="max-h-[48vh] sm:max-h-[58vh] max-w-full rounded-xl object-contain shadow-2xl border border-white/20"
                   />

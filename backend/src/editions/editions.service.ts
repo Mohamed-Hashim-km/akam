@@ -8,8 +8,6 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { CreateEditionDto } from './dto/create-edition.dto.js';
 import { UpdateEditionDto } from './dto/update-edition.dto.js';
 import { randomUUID } from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
 import { Readable } from 'stream';
 import type { Request, Response } from 'express';
 
@@ -150,34 +148,6 @@ export class EditionsService {
   }
 
   async streamPdf(fileUrl: string, req: Request, res: Response) {
-    // 1. Try resolving locally from uploads directory
-    let localPath: string | null = null;
-    const uploadsRoot = path.resolve(process.cwd(), 'uploads');
-    const uploadIdx = fileUrl.indexOf('/uploads/');
-    if (uploadIdx !== -1) {
-      const rel = fileUrl.substring(uploadIdx + '/uploads/'.length);
-      const candidate = path.resolve(uploadsRoot, rel);
-      if (
-        candidate.startsWith(uploadsRoot + path.sep) &&
-        fs.existsSync(candidate) &&
-        fs.statSync(candidate).isFile()
-      ) {
-        localPath = candidate;
-      }
-    }
-
-    if (!localPath) {
-      const basename = path.basename(fileUrl.split('?')[0]);
-      const candidatePdf = path.resolve(uploadsRoot, 'pdfs', basename);
-      if (
-        candidatePdf.startsWith(path.resolve(uploadsRoot, 'pdfs') + path.sep) &&
-        fs.existsSync(candidatePdf) &&
-        fs.statSync(candidatePdf).isFile()
-      ) {
-        localPath = candidatePdf;
-      }
-    }
-
     // Common security and anti-download headers
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Accept-Ranges', 'bytes');
@@ -187,33 +157,14 @@ export class EditionsService {
     res.setHeader('Expires', '0');
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
-    if (localPath) {
-      const stat = fs.statSync(localPath);
-      const fileSize = stat.size;
-      const range = req.headers.range;
-
-      if (range) {
-        const parts = range.replace(/bytes=/, '').split('-');
-        const start = parseInt(parts[0], 10);
-        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-        const chunkSize = end - start + 1;
-
-        res.status(206);
-        res.setHeader('Content-Range', `bytes ${start}-${end}/${fileSize}`);
-        res.setHeader('Content-Length', chunkSize);
-
-        const fileStream = fs.createReadStream(localPath, { start, end });
-        return fileStream.pipe(res);
-      } else {
-        res.status(200);
-        res.setHeader('Content-Length', fileSize);
-        const fileStream = fs.createReadStream(localPath);
-        return fileStream.pipe(res);
-      }
+    // 1. Our own file, on this server or in the private R2 bucket
+    const fileName = fileUrl.split(/[?#]/)[0].split('/').pop();
+    for (const link of [fileUrl, `/uploads/pdfs/${fileName}`]) {
+      if (await this.uploadsService.streamPrivateFile(link, req, res)) return;
     }
 
-    // 2. If remote URL, proxy stream it from remote storage
-    if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) {
+    // 2. If it is hosted elsewhere, proxy stream it
+    if (/^https?:\/\//.test(fileUrl) && !fileUrl.includes('/uploads/')) {
       try {
         const upstreamHeaders: Record<string, string> = {};
         if (req.headers.range) {
@@ -297,7 +248,7 @@ export class EditionsService {
     const sortOrder = dto.sortOrder !== undefined ? dto.sortOrder : existing.sortOrder;
 
     if (dto.pdfUrl !== undefined && dto.pdfUrl !== existing.pdfUrl && existing.pdfUrl) {
-      this.uploadsService.deleteFileByUrl(existing.pdfUrl);
+      this.uploadsService.deleteFileByUrl(existing.pdfUrl, { allowPrivate: true });
     }
 
     if (dto.coverImage !== undefined && dto.coverImage !== existing.coverImage && existing.coverImage) {
@@ -355,7 +306,7 @@ export class EditionsService {
   async remove(id: string, actorId?: string) {
     const existing = await this.findOne(id, undefined, undefined, true);
     if (existing.pdfUrl) {
-      this.uploadsService.deleteFileByUrl(existing.pdfUrl);
+      this.uploadsService.deleteFileByUrl(existing.pdfUrl, { allowPrivate: true });
     }
     if (existing.coverImage) {
       this.uploadsService.deleteFileByUrl(existing.coverImage);
