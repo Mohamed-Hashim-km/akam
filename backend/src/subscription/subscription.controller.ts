@@ -13,10 +13,12 @@ import {
   HttpStatus,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import type { Response as ExpressResponse } from 'express';
-import { SUBSCRIPTION_PRICE, SubscriptionService } from './subscription.service.js';
+import { SubscriptionService } from './subscription.service.js';
 import { PayUService } from './payu.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
@@ -30,7 +32,23 @@ export class SubscriptionController {
     private readonly subscriptionService: SubscriptionService,
     private readonly payUService: PayUService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly settingsService?: SettingsService,
   ) {}
+
+  private async ensureSubscriptionEnabled(): Promise<void> {
+    if (this.settingsService && !(await this.settingsService.isSubscriptionEnabled())) {
+      throw new BadRequestException(
+        'Subscriptions are currently disabled. All stories and e-magazines are free to read.',
+      );
+    }
+  }
+
+  private async getAuthoritativePriceInr(): Promise<number> {
+    if (this.settingsService) {
+      return this.settingsService.getSubscriptionPriceInr();
+    }
+    return 1;
+  }
 
   /** GET /api/subscription/payu/config — public PayU config (merchant key, env, url) */
   @Get('payu/config')
@@ -46,6 +64,7 @@ export class SubscriptionController {
     @Request() req: any,
     @Body() body: { planType?: string; amount?: number; phone?: string },
   ) {
+    await this.ensureSubscriptionEnabled();
     const userId = req.user.id || req.user.sub;
     const user = await this.prisma.queryOne<{ id: string; email: string; name: string | null }>(
       `SELECT id, email, name FROM "user" WHERE id = $1`,
@@ -56,15 +75,17 @@ export class SubscriptionController {
       throw new BadRequestException('User not found');
     }
 
+    // Always enforce server-side configured subscription price (ignore client-supplied amount)
+    const serverAmount = await this.getAuthoritativePriceInr();
     const payload = this.payUService.createPaymentPayload({
       userId: user.id,
       email: user.email,
       name: user.name || undefined,
       phone: body.phone,
       planType: 'SIX_MONTH',
-      amount: SUBSCRIPTION_PRICE,
+      amount: serverAmount,
     });
-    await this.subscriptionService.createPaymentOrder(payload.params.txnid, user.id, SUBSCRIPTION_PRICE);
+    await this.subscriptionService.createPaymentOrder(payload.params.txnid, user.id, serverAmount);
 
     return payload;
   }
@@ -77,6 +98,7 @@ export class SubscriptionController {
     @Request() req: any,
     @Body() body: { planType?: string; amount?: number; phone?: string },
   ) {
+    await this.ensureSubscriptionEnabled();
     const userId = req.user.id || req.user.sub;
     const user = await this.prisma.queryOne<{ id: string; email: string; name: string | null }>(
       `SELECT id, email, name FROM "user" WHERE id = $1`,
@@ -87,15 +109,17 @@ export class SubscriptionController {
       throw new BadRequestException('User not found');
     }
 
+    // Always enforce server-side configured subscription price (ignore client-supplied amount)
+    const serverAmount = await this.getAuthoritativePriceInr();
     const payload = this.payUService.createBoltPayload({
       userId: user.id,
       email: user.email,
       name: user.name || undefined,
       phone: body.phone,
       planType: 'SIX_MONTH',
-      amount: SUBSCRIPTION_PRICE,
+      amount: serverAmount,
     });
-    await this.subscriptionService.createPaymentOrder(payload.txnid, user.id, SUBSCRIPTION_PRICE);
+    await this.subscriptionService.createPaymentOrder(payload.txnid, user.id, serverAmount);
 
     return payload;
   }
@@ -164,9 +188,16 @@ export class SubscriptionController {
   async getMySubscription(@Request() req: any) {
     const userId = req.user.id || req.user.sub;
     const userRole = (req.user?.role || '').toUpperCase();
+    const subscriptionSettings = this.settingsService
+      ? await this.settingsService.getSubscriptionSettings()
+      : { enabled: true, priceInr: 1 };
+    const subscriptionEnabled = subscriptionSettings.enabled;
+    const priceInr = subscriptionSettings.priceInr;
     if (['ADMIN', 'EDITOR', 'EDITORIAL', 'CHIEF_EDITOR', 'STAFF_EDITOR'].includes(userRole)) {
       return {
         isActive: true,
+        subscriptionEnabled,
+        priceInr,
         endDate: null,
         planType: 'EDITORIAL_ALL_ACCESS',
         isStudent: false,
@@ -174,11 +205,13 @@ export class SubscriptionController {
     }
     const sub = await this.subscriptionService.getByUserId(userId);
     if (!sub) {
-      return { isActive: false, endDate: null, planType: null, isStudent: false };
+      return { isActive: false, subscriptionEnabled, priceInr, endDate: null, planType: null, isStudent: false };
     }
     const isActive = sub.status === 'ACTIVE' && new Date(sub.endDate) > new Date();
     return {
       isActive,
+      subscriptionEnabled,
+      priceInr,
       endDate: isActive ? sub.endDate : null,
       planType: isActive ? sub.planType : null,
       isStudent: Boolean(isActive && sub.isStudent),
@@ -190,6 +223,7 @@ export class SubscriptionController {
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async activate(@Request() req: any, @Body() body: { txnId?: string }) {
+    // Not gated on the subscription switch: someone who has already paid must still get access
     const userId = req.user.id || req.user.sub;
     const txnId = typeof body?.txnId === 'string' ? body.txnId.trim() : '';
     if (!txnId) {

@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import ReadingPlansSection from "@/components/ReadingPlansSection";
 import AboutDigitalEdition from "@/components/AboutDigitalEdition";
 import PayUModal from "@/components/PayUModal";
 import AuthModal from "@/components/AuthModal";
 import StudentVerificationModal, { StudentApplicationData } from "@/components/StudentVerificationModal";
+import { useSubscription } from "@/lib/useSubscription";
 
 export default function PlansPage() {
+  const { subscriptionEnabled, priceInr } = useSubscription();
   const [payUModalOpen, setPayUModalOpen] = useState(false);
   const [studentModalOpen, setStudentModalOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -80,11 +83,41 @@ export default function PlansPage() {
     
 
       {/* ── Features Comparison Table Section ────────────────────────── */}
-      <ReadingPlansSection
-        onSubscribe={handleSubscribeRequest}
-        onStudentApply={handleStudentApplyRequest}
-        isLoggedIn={Boolean(user)}
-      />
+      {!subscriptionEnabled ? (
+        <section className="max-w-2xl mx-auto px-4 py-20 text-center space-y-5">
+          <span className="inline-block text-xs font-semibold uppercase tracking-widest text-primary-green">
+            Free Access Enabled
+          </span>
+          <h1 className="text-3xl sm:text-4xl font-semibold text-gray-950 tracking-tight">
+            No subscription needed right now.
+          </h1>
+          <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
+            Subscriptions are temporarily paused — every story, article, and
+            Akam Masika e-magazine edition is open to read for free. Existing
+            passes and their expiry dates remain saved.
+          </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/works"
+              className="inline-flex items-center justify-center rounded-full bg-dark-bg px-6 py-2.5 text-sm font-medium text-white hover:bg-black/85 transition"
+            >
+              Read Stories
+            </Link>
+            <Link
+              href="/emagazine"
+              className="inline-flex items-center justify-center rounded-full border border-gray-300 px-6 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-50 transition"
+            >
+              Open Akam Masika
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <ReadingPlansSection
+          onSubscribe={handleSubscribeRequest}
+          onStudentApply={handleStudentApplyRequest}
+          isLoggedIn={Boolean(user)}
+        />
+      )}
 
       {/* ── PayU Checkout Modal ───────────────────────────────────────── */}
       <PayUModal
@@ -92,7 +125,7 @@ export default function PlansPage() {
         onClose={() => setPayUModalOpen(false)}
         planName="6-Month Akam Digital Pass"
         billingCycle="sixmonth"
-        priceAmount={1}
+        priceAmount={priceInr}
         onSuccess={() => setIsPassActive(true)}
       />
 

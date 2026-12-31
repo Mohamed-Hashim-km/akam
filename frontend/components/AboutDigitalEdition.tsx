@@ -12,6 +12,7 @@ import {
 import Button from "./ui/Button";
 
 import { useRouter } from "next/navigation";
+import { useSubscription } from "@/lib/useSubscription";
 
 export interface AboutDigitalEditionProps {
   title?: string;
@@ -31,6 +32,7 @@ export const AboutDigitalEdition: React.FC<AboutDigitalEditionProps> = ({
   isLoggedIn,
 }) => {
   const router = useRouter();
+  const { priceInr } = useSubscription();
 
 
   const keyFeatures = [
@@ -114,7 +116,7 @@ export const AboutDigitalEdition: React.FC<AboutDigitalEditionProps> = ({
             <div className="flex justify-center mb-6">
               <div className="bg-gray-50 border border-gray-200/90 px-4 py-1.5 rounded-full inline-flex items-center gap-2 text-xs font-semibold text-gray-700">
                 <span className="w-2 h-2 rounded-full bg-[#22B573] animate-pulse" />
-                <span>Akam Digital Pass — 6 Months Unlimited Reading for ₹1</span>
+                <span>Akam Digital Pass — 6 Months Unlimited Reading for ₹{priceInr}</span>
               </div>
             </div>
 
@@ -231,7 +233,7 @@ export const AboutDigitalEdition: React.FC<AboutDigitalEditionProps> = ({
 
                   <div className="mt-3 mb-1.5 flex items-baseline">
                     <span className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                      ₹1
+                      ₹{priceInr}
                     </span>
                     <span className="text-xs text-white/80 font-medium ml-1.5">/ 6 months</span>
                   </div>

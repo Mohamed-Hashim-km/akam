@@ -106,11 +106,16 @@ describe('checkPaymentWithPayU', () => {
 });
 
 describe('subscription activation', () => {
-  const setup = () => {
+  const setup = (settings = { enabled: true, priceInr: 99 }) => {
     const subs = { activatePaidOrder: vi.fn().mockResolvedValue({ endDate: 'later' }), createPaymentOrder: vi.fn() };
     const prisma = { queryOne: vi.fn().mockResolvedValue({ id: 'u1', email: 'reader@example.com', name: 'R' }) };
     const payu = payUWith(env);
-    return { subs, payu, controller: new SubscriptionController(subs as any, payu, prisma as any) };
+    const settingsService = {
+      isSubscriptionEnabled: async () => settings.enabled,
+      getSubscriptionPriceInr: async () => settings.priceInr,
+    };
+    const controller = new SubscriptionController(subs as any, payu, prisma as any, settingsService as any);
+    return { subs, payu, controller };
   };
   const req = { user: { id: 'u1' } };
 
@@ -135,11 +140,19 @@ describe('subscription activation', () => {
     expect(subs.activatePaidOrder).toHaveBeenCalledWith('AKAM_1', 1, 'u1');
   });
 
-  it('ignores a price sent by the browser', async () => {
+  it('uses the editorial price and ignores one sent by the browser', async () => {
     const { controller, subs } = setup();
     const payload = await controller.getBoltPayload(req, { amount: 0.01 });
-    expect(payload.amount).toBe('1.00');
-    expect(subs.createPaymentOrder).toHaveBeenCalledWith(payload.txnid, 'u1', 1);
+    expect(payload.amount).toBe('99.00');
+    expect(subs.createPaymentOrder).toHaveBeenCalledWith(payload.txnid, 'u1', 99);
+  });
+
+  it('blocks new checkouts when subscriptions are off, but still honours a completed payment', async () => {
+    const { controller, subs } = setup({ enabled: false, priceInr: 99 });
+    await expect(controller.getBoltPayload(req, {})).rejects.toThrow('disabled');
+    vi.stubGlobal('fetch', payUReplies('AKAM_1', { status: 'success', amt: '99.00' }));
+    expect(await controller.activate(req, { txnId: 'AKAM_1' })).toMatchObject({ isActive: true });
+    expect(subs.activatePaidOrder).toHaveBeenCalledWith('AKAM_1', 99, 'u1');
   });
 
   it('activates from a genuine callback and not from a forged one', async () => {

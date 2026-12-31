@@ -5,6 +5,7 @@ import { Lock, ArrowRight, X } from "lucide-react";
 import Button from "./ui/Button";
 import dynamic from "next/dynamic";
 import AuthModal from "./AuthModal";
+import { useSubscription } from "@/lib/useSubscription";
 
 const PayUModal = dynamic(() => import("./PayUModal"), { ssr: false });
 
@@ -30,6 +31,7 @@ const FreemiumPaywall: React.FC<FreemiumPaywallProps> = ({
   onSubscribed,
   onStudentApply,
 }) => {
+  const { priceInr } = useSubscription();
   const [payUOpen, setPayUOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authAction, setAuthAction] = useState<"subscribe" | "student" | null>(null);
@@ -116,7 +118,7 @@ const FreemiumPaywall: React.FC<FreemiumPaywallProps> = ({
                 className="whitespace-nowrap cursor-pointer"
                 onClick={handleCTA}
               >
-                {isLoggedIn ? "Subscribe — ₹1 / 6 Mo" : "Sign in to Subscribe"}
+                {isLoggedIn ? `Subscribe — ₹${priceInr} / 6 Mo` : "Sign in to Subscribe"}
               </Button>
               <button
                 type="button"
@@ -158,7 +160,7 @@ const FreemiumPaywall: React.FC<FreemiumPaywallProps> = ({
           isOpen={payUOpen}
           onClose={() => setPayUOpen(false)}
           planName="Akam Digital Pass"
-          priceAmount={1}
+          priceAmount={priceInr}
           billingCycle="sixmonth"
           onSuccess={handleSubscribeSuccess}
         />

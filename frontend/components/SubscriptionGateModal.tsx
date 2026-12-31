@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, BookOpen, Shield, Sparkles, Check, Lock, GraduationCap } from "lucide-react";
 import Button from "./ui/Button";
 import dynamic from "next/dynamic";
+import { useSubscription } from "@/lib/useSubscription";
 
 const PayUModal = dynamic(() => import("./PayUModal"), { ssr: false });
 const StudentVerificationModal = dynamic(() => import("./StudentVerificationModal"), { ssr: false });
@@ -29,6 +30,7 @@ const SubscriptionGateModal: React.FC<SubscriptionGateModalProps> = ({
   onSubscribed,
   context = "emagazine",
 }) => {
+  const { priceInr } = useSubscription();
   const [payUOpen, setPayUOpen] = useState(false);
   const [studentModalOpen, setStudentModalOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -119,7 +121,7 @@ const SubscriptionGateModal: React.FC<SubscriptionGateModalProps> = ({
                   100% Free for Students
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
-                  ₹1 / 6 Months
+                  ₹{priceInr} / 6 Months
                 </span>
               </div>
 
@@ -145,7 +147,7 @@ const SubscriptionGateModal: React.FC<SubscriptionGateModalProps> = ({
                   <p className="text-xs text-gray-400 font-medium uppercase tracking-wider mb-0.5">
                     6-Month Plan
                   </p>
-                  <p className="text-lg font-bold">₹1</p>
+                  <p className="text-lg font-bold">₹{priceInr}</p>
                 </div>
                 <span className="bg-[#E4F953] text-gray-950 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg">
                   Best Value
@@ -159,7 +161,7 @@ const SubscriptionGateModal: React.FC<SubscriptionGateModalProps> = ({
                 className="w-full justify-center cursor-pointer"
                 onClick={handleCtaClick}
               >
-                {user ? "Subscribe Now — ₹1 / 6 months" : "Sign in to Subscribe"}
+                {user ? `Subscribe Now — ₹${priceInr} / 6 months` : "Sign in to Subscribe"}
               </Button>
 
               {/* Divider */}
@@ -206,7 +208,7 @@ const SubscriptionGateModal: React.FC<SubscriptionGateModalProps> = ({
           isOpen={payUOpen}
           onClose={() => setPayUOpen(false)}
           planName="Akam Digital Pass"
-          priceAmount={1}
+          priceAmount={priceInr}
           billingCycle="sixmonth"
           onSuccess={handleSubscribeSuccess}
         />
