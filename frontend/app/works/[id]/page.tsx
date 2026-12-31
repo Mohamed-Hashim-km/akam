@@ -35,6 +35,7 @@ import { Navigation } from "swiper/modules";
 import type { Swiper as SwiperClass } from "swiper";
 import Button from "@/components/ui/Button";
 import AuthModal from "@/components/AuthModal";
+import AuthorProfileModal from "@/components/AuthorProfileModal";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
 import { useSubscription } from "@/lib/useSubscription";
 import dynamic from "next/dynamic";
@@ -137,6 +138,9 @@ export default function WorkDetailPage() {
 
   // Student Verification Modal — lifted to page level so it survives FreemiumPaywall unmount
   const [studentModalOpen, setStudentModalOpen] = useState(false);
+
+  // Author Profile Modal State
+  const [authorModalOpen, setAuthorModalOpen] = useState(false);
 
   // Reading Progress State
   const [readingProgress, setReadingProgress] = useState(0);
@@ -890,35 +894,43 @@ export default function WorkDetailPage() {
             )}
 
             {/* Author Byline & Metadata Card */}
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <div className="w-11 h-11 rounded-full bg-gray-200 overflow-hidden relative shadow-xs shrink-0">
-                {story.authorAvatarUrl ? (
-                  <Image
-                    src={story.authorAvatarUrl}
-                    alt={story.authorName || "Author"}
-                    fill
-                    unoptimized
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-gray-300 text-gray-700 font-bold text-sm">
-                    {(story.authorName || story.authorEmail || "A").charAt(0).toUpperCase()}
-                  </div>
-                )}
-              </div>
-              <div className="text-left">
-                <p className="text-sm font-bold text-gray-900 leading-tight">
-                  {story.authorName || story.authorEmail || "Unknown Author"}
-                </p>
-                <div className="flex items-center gap-2 text-xs text-gray-500 mt-1">
-                  <span>{new Date(story.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
-                  <span>&bull;</span>
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3 h-3 text-gray-400" />
-                    <span>~{Math.max(1, Math.ceil((story.content?.split(/\s+/).length || 0) / 200))} min read</span>
-                  </span>
+            <div className="flex items-center justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => setAuthorModalOpen(true)}
+                aria-haspopup="dialog"
+                title="View author profile"
+                className="flex items-center gap-3 rounded-2xl px-3 py-1.5 -mx-3 hover:bg-gray-100/80 transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
+              >
+                <div className="w-11 h-11 rounded-full bg-gray-200 overflow-hidden relative shadow-xs shrink-0 ring-2 ring-transparent group-hover:ring-gray-300 transition-all">
+                  {story.authorAvatarUrl ? (
+                    <Image
+                      src={formatAssetUrl(story.authorAvatarUrl)}
+                      alt={story.authorName || "Author"}
+                      fill
+                      unoptimized
+                      className="object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-gray-300 text-gray-700 font-bold text-sm">
+                      {(story.authorName || story.authorEmail || "A").charAt(0).toUpperCase()}
+                    </div>
+                  )}
                 </div>
-              </div>
+                <div className="text-left">
+                  <p className="text-sm font-bold text-gray-900 leading-tight group-hover:underline decoration-gray-400 underline-offset-2">
+                    {story.authorName || story.authorEmail || "Unknown Author"}
+                  </p>
+                  <div className="flex items-center gap-2 text-xs text-gray-500 mt-1">
+                    <span>{new Date(story.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+                    <span>&bull;</span>
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-gray-400" />
+                      <span>~{Math.max(1, Math.ceil((story.content?.split(/\s+/).length || 0) / 200))} min read</span>
+                    </span>
+                  </div>
+                </div>
+              </button>
             </div>
           </header>
 
@@ -1338,11 +1350,16 @@ export default function WorkDetailPage() {
 
           {/* Author Card Footer */}
           {story.authorBio && (
-            <div className="max-w-3xl mx-auto mt-10 bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 flex items-start gap-4 shadow-xs">
-              <div className="w-14 h-14 rounded-full bg-gray-200 overflow-hidden relative shadow-xs shrink-0">
+            <button
+              type="button"
+              onClick={() => setAuthorModalOpen(true)}
+              aria-haspopup="dialog"
+              className="w-full max-w-3xl mx-auto mt-10 bg-white border border-gray-200 hover:border-gray-300 hover:shadow-sm rounded-3xl p-6 sm:p-8 flex items-start gap-4 shadow-xs text-left cursor-pointer transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
+            >
+              <div className="w-14 h-14 rounded-full bg-gray-200 overflow-hidden relative shadow-xs shrink-0 ring-2 ring-transparent group-hover:ring-gray-300 transition-all">
                 {story.authorAvatarUrl ? (
                   <Image
-                    src={story.authorAvatarUrl}
+                    src={formatAssetUrl(story.authorAvatarUrl)}
                     alt={story.authorName || "Author"}
                     fill
                     unoptimized
@@ -1354,11 +1371,16 @@ export default function WorkDetailPage() {
                   </div>
                 )}
               </div>
-              <div>
-                <h3 className="text-base font-bold text-gray-950">Written by {story.authorName || story.authorEmail}</h3>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-gray-950 group-hover:underline decoration-gray-400 underline-offset-2">
+                  Written by {story.authorName || story.authorEmail}
+                </h3>
                 <p className="text-xs sm:text-sm text-gray-600 mt-1 leading-relaxed">{story.authorBio}</p>
+                <span className="inline-block text-xs font-semibold text-emerald-700 mt-2.5 group-hover:underline">
+                  View author profile
+                </span>
               </div>
-            </div>
+            </button>
           )}
 
           {/* Reader Discussion / Comments Section */}
@@ -1743,6 +1765,15 @@ export default function WorkDetailPage() {
           </div>
         </div>
       )}
+
+      {/* Author Profile Popup Modal */}
+      <AuthorProfileModal
+        isOpen={authorModalOpen}
+        onClose={() => setAuthorModalOpen(false)}
+        name={story.authorName || story.authorEmail}
+        bio={story.authorBio}
+        avatarUrl={story.authorAvatarUrl}
+      />
 
       {/* Auth Modal for Unauthenticated Readers */}
       <AuthModal
