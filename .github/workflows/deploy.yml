@@ -124,7 +124,15 @@ jobs:
           npm run contract:emit || true
           npm run db:update || true
           echo "🔨 Building NestJS backend..."
-          npm run build
+          # The build clears dist first, so keep the working version and put it back if the build fails
+          rm -rf dist.previous
+          if [ -d dist ]; then cp -a dist dist.previous; fi
+          if ! npm run build; then
+            echo "::error::Backend build failed, restoring the previous version"
+            if [ -d dist.previous ]; then rm -rf dist && mv dist.previous dist; fi
+            exit 1
+          fi
+          rm -rf dist.previous
 
       - name: Build Frontend
         run: |

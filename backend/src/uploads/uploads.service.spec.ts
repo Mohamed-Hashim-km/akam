@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { describe, it, expect, vi } from 'vitest';
 import { UploadsService } from './uploads.service.js';
 import { redirectToPublicStorage } from './upload-paths.js';
@@ -29,6 +32,21 @@ describe('UploadsService with R2', () => {
     expect(await uploads.uploadStudentId(image)).toMatch(
       /^https:\/\/api\.example\.com\/uploads\/student-ids\/[0-9a-f-]{36}\.png$/,
     );
+  });
+
+  it('keeps the file on this server if R2 fails', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uploads-'));
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    try {
+      const { uploads, storage } = setup();
+      storage.put.mockRejectedValue(new Error('R2 is down'));
+      const url = await uploads.uploadFile(image, 'covers', 'a');
+      expect(url).toMatch(/^https:\/\/api\.example\.com\/uploads\/covers\/a_\d+\.png$/);
+      expect(fs.readFileSync(path.join(dir, new URL(url).pathname), 'utf8')).toBe('png');
+    } finally {
+      cwd.mockRestore();
+      fs.rmSync(dir, { recursive: true });
+    }
   });
 
   it('deletes files behind both new and old links', () => {

@@ -45,12 +45,22 @@ export class UploadsService {
     return fullPath.startsWith(this.uploadDir + path.sep) ? fullPath : null;
   }
 
-  /** Saves to R2 when it is configured, otherwise to disk. Returns the link to store. */
+  /**
+   * Saves to R2 when it is configured, otherwise to disk. Returns the link to store.
+   * If R2 fails, the file is kept on disk so the upload still works. The copy job picks it up later.
+   */
   private async save(key: string, file: Express.Multer.File): Promise<string> {
+    let inR2 = false;
     if (this.storage.enabled) {
-      await this.storage.put(key, file.buffer, file.mimetype);
-      if (!isPrivateUpload(key)) return this.storage.publicUrl(key);
-    } else {
+      try {
+        await this.storage.put(key, file.buffer, file.mimetype);
+        inR2 = true;
+      } catch (err) {
+        this.logger.error(`R2 upload failed, so ${key} was saved on this server instead`, err);
+      }
+    }
+    if (inR2 && !isPrivateUpload(key)) return this.storage.publicUrl(key);
+    if (!inR2) {
       const fullPath = this.localPathFor(key)!;
       await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
       await fs.promises.writeFile(fullPath, file.buffer);
