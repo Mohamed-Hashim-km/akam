@@ -43,6 +43,7 @@ export async function proxy(request: NextRequest) {
 
   if (
     pathname === "/coming-soon" ||
+    pathname === "/how-it-works" || // the guide can be read before launch
     pathname.startsWith("/coming-soon/") ||
     pathname === "/editorial" ||
     pathname.startsWith("/editorial/") ||
