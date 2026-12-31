@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { isComingSoonBypassUser } from "./lib/comingSoonBypass";
 
 // Launch time: January 1, 2027 at 12:00 AM IST (+05:30)
 const COMING_SOON_ENABLED = true;
 const LAUNCH_TARGET_MS = new Date("2027-01-01T00:00:00+05:30").getTime();
-const BYPASS_EMAILS = new Set([
-  "developer.megamind@gmail.com",
-  "oconer1246@gmail.com",
-  "hashimhx3@gmail.com",
-  "dummy3@example.test"
-]);
 const BYPASS_COOKIE = "akam_launch_bypass";
 const SERVER_URL = (process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:3000").replace(
   /\/$/,
@@ -28,7 +23,7 @@ async function hasVerifiedBypass(token: string): Promise<boolean> {
     });
     if (!res.ok) return false;
     const user = await res.json();
-    return BYPASS_EMAILS.has(String(user?.email || "").trim().toLowerCase());
+    return isComingSoonBypassUser(user);
   } catch {
     return false;
   }
