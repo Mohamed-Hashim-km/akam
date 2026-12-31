@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Help & Tutorials — AKAM Digital",
+  title: "How it works — AKAM Digital",
   description: "Step-by-step guides with screenshots for AKAM Digital readers and authors.",
   alternates: { canonical: "https://akamdigital.in/help" },
 };
@@ -130,7 +130,7 @@ export default function HelpPage() {
   return (
     <div className="min-h-screen bg-white font-poppins text-gray-900">
       <section className="bg-[#DBF4FF] px-4 py-16 sm:py-20 text-center">
-        <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight mb-4">Help & Tutorials</h1>
+        <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight mb-4">How it works</h1>
         <p className="max-w-2xl mx-auto text-gray-700 leading-relaxed">
           Simple steps for readers and authors, with screenshots for your screen size. The pictures show sample
           content. Select a screenshot to enlarge it.
