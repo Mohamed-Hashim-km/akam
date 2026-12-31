@@ -65,49 +65,67 @@ export default function ComingSoonPage() {
         </div>
       </header>
 
-      {/* Main Centered Launch Content */}
-      <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-12 sm:py-16 text-center max-w-3xl mx-auto w-full">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary-green mb-4">
-          Coming Soon
-        </p>
+      {/* Main Editorial Launch Stage: Reader grounded on left, headline & countdown on right */}
+      <main className="flex-1 flex flex-col justify-end w-full">
+        <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 pt-10 sm:pt-12 lg:pt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-end">
+          {/* Reader Cutout — sits on the left facing into the headline; grounded directly onto the footer rule */}
+          <div className="order-2 lg:order-1 lg:col-span-5 flex justify-center lg:justify-start self-end">
+            <Image
+              src="/images/coming-soon-reader.webp"
+              alt="Reader seated in a wooden chair exploring AKAM Digital on a tablet"
+              width={885}
+              height={1288}
+              priority
+              unoptimized
+              className="w-[240px] sm:w-[300px] lg:w-full lg:max-w-[390px] h-auto object-contain object-bottom block select-none"
+            />
+          </div>
 
-        <h1 className="text-4xl sm:text-5xl md:text-6xl font-semibold text-gray-950 tracking-tight leading-[1.1]">
-          Something new
-          <br />
-          begins at midnight.
-        </h1>
+          {/* Launch Copy & Animated Countdown */}
+          <div className="order-1 lg:order-2 lg:col-span-7 flex flex-col justify-center text-center lg:text-left lg:self-center lg:pb-16 xl:pb-20">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary-green mb-3.5">
+              Coming Soon
+            </p>
 
-        <p className="mt-5 text-sm sm:text-base text-gray-600 max-w-lg leading-relaxed font-normal">
-          Where Malayalam literature lives — curated stories, poetry, visual
-          arts, cultural conversations, and the monthly AKAM Magazine.
-        </p>
+            <h1 className="text-4xl sm:text-5xl xl:text-[58px] font-semibold text-gray-950 tracking-tight leading-[1.08]">
+              Something new
+              <br />
+              begins at midnight.
+            </h1>
 
-        {/* Live Countdown */}
-        <ComingSoonCountdown />
+            <p className="mt-4 sm:mt-5 text-sm sm:text-base text-gray-600 max-w-lg mx-auto lg:mx-0 leading-relaxed font-normal">
+              Where Malayalam literature lives — curated stories, poetry, visual
+              arts, cultural conversations, and the monthly AKAM Magazine.
+            </p>
 
-        {/* Quiet Editorial Social Row */}
-        <div className="mt-12 sm:mt-14 pt-6 border-t border-gray-200 w-full max-w-sm flex flex-col items-center gap-3">
-          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-gray-500">
-            Follow us
-          </p>
-          <div className="flex items-center justify-center gap-6 flex-wrap">
-            {SOCIAL_LINKS.map((item) => (
-              <a
-                key={item.label}
-                href={item.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 text-xs sm:text-sm font-medium text-gray-700 hover:text-gray-950 underline-offset-4 hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-dark-bg rounded"
-              >
-                <span>{item.label}</span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-gray-400" />
-              </a>
-            ))}
+            {/* Live Countdown */}
+            <ComingSoonCountdown align="responsive" />
+
+            {/* Quiet Editorial Social Row */}
+            <div className="mt-10 sm:mt-11 pt-5 border-t border-gray-200 w-full max-w-md mx-auto lg:mx-0 flex flex-col items-center lg:items-start gap-2.5">
+              <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-gray-500">
+                Follow us
+              </p>
+              <div className="flex items-center justify-center lg:justify-start gap-6 flex-wrap">
+                {SOCIAL_LINKS.map((item) => (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 text-xs sm:text-sm font-medium text-gray-700 hover:text-gray-950 underline-offset-4 hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-dark-bg rounded"
+                  >
+                    <span>{item.label}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-gray-400" />
+                  </a>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </main>
 
-      {/* Minimal Brand Footer */}
+      {/* Minimal Brand Footer — acts as the floor line beneath the chair */}
       <footer className="w-full px-4 py-6 text-center text-xs text-gray-500 border-t border-gray-100">
         © {new Date().getFullYear()} AKAM Digital · India&apos;s First Digital Literary Platform
       </footer>

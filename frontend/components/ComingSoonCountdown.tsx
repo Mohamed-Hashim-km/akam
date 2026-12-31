@@ -36,7 +36,14 @@ function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-export default function ComingSoonCountdown() {
+interface ComingSoonCountdownProps {
+  align?: "center" | "responsive";
+}
+
+export default function ComingSoonCountdown({
+  align = "center",
+}: ComingSoonCountdownProps = {}) {
+  const isResponsive = align === "responsive";
   const [remaining, setRemaining] = useState<TimeRemaining | null>(null);
 
   useEffect(() => {
@@ -48,7 +55,11 @@ export default function ComingSoonCountdown() {
 
   if (remaining?.isLive) {
     return (
-      <div className="mt-8 sm:mt-10 flex flex-col items-center gap-5">
+      <div
+        className={`mt-8 sm:mt-9 flex flex-col gap-5 ${
+          isResponsive ? "items-center lg:items-start" : "items-center"
+        }`}
+      >
         <p
           role="status"
           className="rounded-lg border border-primary-green/30 bg-primary-green/5 px-5 py-2.5 text-sm font-medium text-gray-900"
@@ -80,7 +91,11 @@ export default function ComingSoonCountdown() {
   const secondProgress = remaining ? (60 - remaining.seconds) / 60 : 0;
 
   return (
-    <div className="mt-9 sm:mt-11 w-full max-w-xl mx-auto">
+    <div
+      className={`mt-8 sm:mt-9 w-full ${
+        isResponsive ? "max-w-lg mx-auto lg:mx-0" : "max-w-xl mx-auto"
+      }`}
+    >
       <div
         role="timer"
         aria-live="off"
@@ -133,7 +148,11 @@ export default function ComingSoonCountdown() {
         ))}
       </div>
 
-      <p className="mt-4 text-xs sm:text-sm text-gray-500">
+      <p
+        className={`mt-3.5 text-xs sm:text-sm text-gray-500 ${
+          isResponsive ? "text-center lg:text-left" : "text-center"
+        }`}
+      >
         Launching{" "}
         <span className="text-gray-900 font-medium">1 January 2027 · 12:00 AM IST</span>
       </p>
