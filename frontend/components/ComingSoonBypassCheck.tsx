@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-
-const BYPASS_EMAIL = "developer.megamind@gmail.com";
+import { isComingSoonBypassEmail } from "@/lib/comingSoonBypass";
 
 export default function ComingSoonBypassCheck() {
   useEffect(() => {
@@ -15,8 +14,7 @@ export default function ComingSoonBypassCheck() {
         if (!token || !rawUser) return;
 
         const user = JSON.parse(rawUser);
-        const email = String(user?.email || "").trim().toLowerCase();
-        if (email !== BYPASS_EMAIL) return;
+        if (!isComingSoonBypassEmail(user?.email)) return;
 
         const res = await fetch("/api/preview-bypass", {
           method: "POST",

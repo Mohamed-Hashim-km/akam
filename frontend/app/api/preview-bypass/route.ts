@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { isComingSoonBypassEmail } from "@/lib/comingSoonBypass";
 
 const LAUNCH_TARGET_MS = new Date("2027-01-01T00:00:00+05:30").getTime();
-const BYPASS_EMAIL = "developer.megamind@gmail.com";
 const BYPASS_COOKIE = "akam_launch_bypass";
 const SERVER_URL = (process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:3000").replace(
   /\/$/,
@@ -36,9 +36,8 @@ export async function POST(request: NextRequest) {
     }
 
     const user = await res.json();
-    const email = String(user?.email || "").trim().toLowerCase();
 
-    if (email !== BYPASS_EMAIL) {
+    if (!isComingSoonBypassEmail(user?.email)) {
       const response = NextResponse.json({ bypassed: false }, { status: 403 });
       response.cookies.set(BYPASS_COOKIE, "", {
         httpOnly: true,

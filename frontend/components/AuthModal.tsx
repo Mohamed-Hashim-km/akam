@@ -6,6 +6,7 @@ import { X, Mail, Phone, User, KeyRound, ArrowRight, ArrowLeft, CheckCircle2, Al
 import Button from "./ui/Button";
 
 import { API_BASE_URL, apiFetch } from "@/lib/config";
+import { isComingSoonBypassEmail } from "@/lib/comingSoonBypass";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -63,7 +64,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
     if (token) {
       localStorage.setItem("akam_token", token);
-      if (String(userData?.email || "").trim().toLowerCase() === "developer.megamind@gmail.com") {
+      if (isComingSoonBypassEmail(userData?.email)) {
         void fetch("/api/preview-bypass", {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },

@@ -3,7 +3,10 @@ import type { NextRequest } from "next/server";
 
 // Launch time: January 1, 2027 at 12:00 AM IST (+05:30)
 const LAUNCH_TARGET_MS = new Date("2027-01-01T00:00:00+05:30").getTime();
-const BYPASS_EMAIL = "developer.megamind@gmail.com";
+const BYPASS_EMAILS = new Set([
+  "developer.megamind@gmail.com",
+  "oconer1246@gmail.com",
+]);
 const BYPASS_COOKIE = "akam_launch_bypass";
 const SERVER_URL = (process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:3000").replace(
   /\/$/,
@@ -22,7 +25,7 @@ async function hasVerifiedBypass(token: string): Promise<boolean> {
     });
     if (!res.ok) return false;
     const user = await res.json();
-    return String(user?.email || "").trim().toLowerCase() === BYPASS_EMAIL;
+    return BYPASS_EMAILS.has(String(user?.email || "").trim().toLowerCase());
   } catch {
     return false;
   }
