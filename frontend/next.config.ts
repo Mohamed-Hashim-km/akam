@@ -30,7 +30,12 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/help",
-        destination: "/how-it-works",
+        destination: "/how-to-use",
+        permanent: true,
+      },
+      {
+        source: "/how-it-works",
+        destination: "/how-to-use",
         permanent: true,
       },
       {

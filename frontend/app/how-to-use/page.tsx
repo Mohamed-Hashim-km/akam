@@ -3,9 +3,9 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "How it works",
+  title: "How to use",
   description: "Step-by-step guides with screenshots for AKAM Digital readers and authors.",
-  alternates: { canonical: "https://akamdigital.in/how-it-works" },
+  alternates: { canonical: "https://akamdigital.in/how-to-use" },
 };
 
 // Every image has a computer version and a phone version named "m-…"
@@ -130,7 +130,7 @@ export default function HelpPage() {
   return (
     <div className="min-h-screen bg-white font-poppins text-gray-900">
       <section className="bg-[#DBF4FF] px-4 py-16 sm:py-20 text-center">
-        <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight mb-4">How it works</h1>
+        <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight mb-4">How to use</h1>
         <p className="max-w-2xl mx-auto text-gray-700 leading-relaxed">
           Simple steps for readers and authors, with screenshots for your screen size. The pictures show sample
           content. Select a screenshot to enlarge it.
