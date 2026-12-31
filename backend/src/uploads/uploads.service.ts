@@ -138,7 +138,7 @@ export class UploadsService {
   }
 
   /**
-   * Streams a private file to the response, from disk if it is still there and otherwise from R2.
+   * Streams a private file to the response, from R2 and otherwise from the copy on this server.
    * The caller must have checked access. Returns false, with nothing sent, if the file is not ours.
    */
   async streamPrivateFile(fileUrl: string, req: Request, res: Response): Promise<boolean> {
@@ -149,20 +149,33 @@ export class UploadsService {
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
     const fullPath = this.localPathFor(key);
-    if (fullPath && fs.existsSync(fullPath)) {
-      await new Promise<void>((resolve, reject) => {
-        // sendFile handles ranges and content type
-        res.sendFile(key, { root: this.uploadDir, cacheControl: false }, (err: any) => {
-          if (!err || res.headersSent) return resolve();
-          if (err.status !== 416) return reject(err);
-          res.status(416).end();
-          resolve();
-        });
-      });
-      return true;
-    }
+    const onDisk = !!fullPath && fs.existsSync(fullPath);
 
-    if (!this.storage.enabled) return false;
+    if (this.storage.enabled) {
+      try {
+        if (await this.streamFromStorage(key, req, res)) return true;
+      } catch (err) {
+        // Nothing has been sent yet, so the copy on this server can still be used
+        if (!onDisk) throw err;
+        this.logger.error(`Could not read ${key} from R2, so the copy on this server was used`, err);
+      }
+    }
+    if (!onDisk) return false;
+
+    await new Promise<void>((resolve, reject) => {
+      // sendFile handles ranges and content type
+      res.sendFile(key, { root: this.uploadDir, cacheControl: false }, (err: any) => {
+        if (!err || res.headersSent) return resolve();
+        if (err.status !== 416) return reject(err);
+        res.status(416).end();
+        resolve();
+      });
+    });
+    return true;
+  }
+
+  /** Returns false, with nothing sent, if R2 does not have the file. */
+  private async streamFromStorage(key: string, req: Request, res: Response): Promise<boolean> {
     const range = /^bytes=(\d+-\d*|-\d+)$/.test(req.headers.range ?? '') ? req.headers.range : undefined;
     let file;
     try {

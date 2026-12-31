@@ -131,3 +131,50 @@ describe('publicImageLinks', () => {
     expect(send({ a: `${old}covers/a.png` }, false)).toEqual({ a: `${old}covers/a.png` });
   });
 });
+
+describe('reading private files', () => {
+  const read = async (get: () => Promise<unknown>, onServer: boolean) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uploads-'));
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    try {
+      if (onServer) {
+        fs.mkdirSync(path.join(dir, 'uploads/pdfs'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'uploads/pdfs/a.pdf'), 'old');
+      }
+      const { uploads, storage } = setup();
+      storage.get.mockImplementation(get);
+      const res = {
+        setHeader: vi.fn(),
+        status: vi.fn().mockReturnThis(),
+        on: vi.fn(),
+        end: vi.fn(),
+        sendFile: vi.fn((_key, _options, done) => done()),
+      };
+      const sent = await uploads.streamPrivateFile('/uploads/pdfs/a.pdf', { headers: {} } as any, res as any);
+      return { sent, fromServer: res.sendFile.mock.calls.length === 1, storage };
+    } finally {
+      cwd.mockRestore();
+      fs.rmSync(dir, { recursive: true });
+    }
+  };
+  const stored = async () => ({ body: { on: vi.fn(), pipe: vi.fn(), destroy: vi.fn() } });
+
+  it('uses R2 even when the file is still on this server', async () => {
+    const result = await read(stored, true);
+    expect(result).toMatchObject({ sent: true, fromServer: false });
+    expect(result.storage.get).toHaveBeenCalledWith('pdfs/a.pdf', undefined);
+  });
+
+  it('falls back to the server if R2 does not have the file or fails', async () => {
+    expect(await read(async () => null, true)).toMatchObject({ sent: true, fromServer: true });
+    expect(await read(async () => Promise.reject(new Error('R2 is down')), true)).toMatchObject({
+      sent: true,
+      fromServer: true,
+    });
+  });
+
+  it('reports a missing file, and an R2 failure with no copy', async () => {
+    expect(await read(async () => null, false)).toMatchObject({ sent: false, fromServer: false });
+    await expect(read(async () => Promise.reject(new Error('R2 is down')), false)).rejects.toThrow('R2 is down');
+  });
+});
