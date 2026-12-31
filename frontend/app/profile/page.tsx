@@ -222,8 +222,18 @@ export default function ProfilePage() {
       if (res.ok) {
         const data = await res.json();
         if (data && data.status && data.status !== "NONE") {
-          setStudentApp(data);
-          localStorage.setItem("akam_student_application", JSON.stringify(data));
+          // Without a valid sign-in the server returns only the status, so keep the saved details
+          let application = data;
+          if (!data.referenceId) {
+            try {
+              const saved = JSON.parse(localStorage.getItem("akam_student_application") || "null");
+              if (saved?.email?.toLowerCase() === emailToLookup.toLowerCase()) {
+                application = { ...saved, ...data };
+              }
+            } catch {}
+          }
+          setStudentApp(application);
+          localStorage.setItem("akam_student_application", JSON.stringify(application));
           if (data.status === "REJECTED") {
             localStorage.removeItem("akam_masika_pass");
             localStorage.removeItem("akam_pass_type");

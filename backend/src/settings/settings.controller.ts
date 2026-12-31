@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
@@ -78,13 +79,25 @@ export class SettingsController {
   }
 
   @Get('student-verifications/status/:identifier')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Check student verification status by referenceId or email (Public)' })
-  async getStudentApplicationStatus(@Param('identifier') identifier: string) {
+  async getStudentApplicationStatus(
+    @Param('identifier') identifier: string,
+    @CurrentUser() user?: AuthUser | null,
+  ) {
     const record = await this.settingsService.getStudentApplicationStatus(identifier);
     if (!record) {
       return { status: 'NONE' };
     }
-    return record;
+    const isOwner =
+      Boolean(user?.email && record.email) &&
+      user!.email.trim().toLowerCase() === record.email.trim().toLowerCase();
+    const isEditor = ['EDITOR', 'ADMIN'].includes((user?.role ?? '').toUpperCase());
+    if (isOwner || isEditor) {
+      return record;
+    }
+    // Anyone can call this with someone else's email, so never include personal details here
+    return { status: record.status, endDate: record.endDate };
   }
 
   @Get('editorial/student-verifications')

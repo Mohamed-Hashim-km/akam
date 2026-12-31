@@ -6,6 +6,7 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import * as path from 'path';
 import { AppModule } from './app.module.js';
+import { blockPrivateUploads } from './uploads/upload-paths.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -59,13 +60,8 @@ async function bootstrap() {
     return false;
   };
 
-  // Block ALL direct static access to /uploads/pdfs — PDFs may only be streamed via /api/editions/:id/read-pdf (subscription-checked)
-  app.use('/uploads/pdfs', (_req: any, res: any) => {
-    return res.status(403).json({
-      statusCode: 403,
-      message: 'Direct access to PDF files is forbidden. Please read via the authenticated reader.',
-    });
-  });
+  // Private uploads (PDFs) may only be streamed by endpoints that check access, e.g. /api/editions/:id/read-pdf
+  app.use('/uploads', blockPrivateUploads);
 
   app.useStaticAssets(uploadsPath, {
     prefix: '/uploads/',
