@@ -87,7 +87,6 @@ interface CommentItem {
   storyId: string;
   userId: string;
   userName: string | null;
-  userEmail: string;
   userAvatarUrl: string | null;
   content: string;
   createdAt: string;
@@ -1467,13 +1466,13 @@ export default function WorkDetailPage() {
                             <Image src={comment.userAvatarUrl} alt={comment.userName || "Reader"} fill unoptimized className="object-cover" />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center bg-gray-300 text-gray-700 font-bold text-xs">
-                              {(comment.userName || comment.userEmail || "R").charAt(0).toUpperCase()}
+                              {(comment.userName || "Reader").charAt(0).toUpperCase()}
                             </div>
                           )}
                         </div>
                         <div>
                           <p className="text-xs font-bold text-gray-900 leading-tight">
-                            {comment.userName || comment.userEmail.split("@")[0]}
+                            {comment.userName || "Reader"}
                           </p>
                           <p className="text-[10px] text-gray-400 mt-0.5">
                             {new Date(comment.createdAt).toLocaleDateString("en-US", {

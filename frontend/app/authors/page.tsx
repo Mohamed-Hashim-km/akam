@@ -29,7 +29,7 @@ export default function AuthorsPage() {
   const mapUserToAuthorItem = (users: any[]): AuthorItem[] => {
     return users.map((u: any, idx: number) => ({
       id: u.id || `author-${idx}`,
-      name: u.name || u.email?.split("@")[0] || "Akam Author",
+      name: u.name || "Akam Author",
       role: u.bio || `${u.role || "Author"} at Akam Journal`,
       imageSrc: u.avatarUrl || null,
       imageAlt: u.name || "Author Avatar",
