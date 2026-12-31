@@ -60,7 +60,7 @@ Profiles of celebrated Malayalam authors, including Jnanpith laureates, Kerala S
 ### 2.7 Cultural Media & Discourses (`https://akamdigital.in/media`)
 Interviews, discussions, debates, oral histories, and cultural video discourses exploring Malayalam literature, heritage, and regional thinkers.
 
-### How it works (`https://akamdigital.in/help`)
+### How it works (`https://akamdigital.in/how-it-works`)
 Step-by-step guides with screenshots: creating an account, reading, saving and commenting, the e-magazine, communities, and submitting work as an author.
 
 ### 2.8 Membership & Pricing (`https://akamdigital.in/plans`)
