@@ -45,12 +45,47 @@ export const PreviousEditions: React.FC<PreviousEditionsProps> = ({
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(initialHasMore !== undefined ? initialHasMore : true);
   const [swiperInstance, setSwiperInstance] = useState<SwiperClass | null>(null);
+  const [isBeginning, setIsBeginning] = useState(true);
+  const [isEnd, setIsEnd] = useState(false);
   const [openEdition, setOpenEdition] = useState<EditionItem | null>(null);
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
   const [gateOpen, setGateOpen] = useState(false);
   const [pendingEdition, setPendingEdition] = useState<EditionItem | null>(null);
 
   const isFirstMountRef = React.useRef(true);
+  const pageRef = React.useRef(1);
+  const hasMoreRef = React.useRef(initialHasMore !== undefined ? initialHasMore : true);
+  const loadingMoreRef = React.useRef(false);
+  const editionsLengthRef = React.useRef((initialEditions || []).length);
+  const pendingSlideNextRef = React.useRef(false);
+
+  const syncNavState = (swiper: SwiperClass | null) => {
+    if (!swiper) return;
+    setIsBeginning(swiper.isBeginning);
+    setIsEnd(swiper.isEnd);
+  };
+
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
+
+  useEffect(() => {
+    hasMoreRef.current = hasMore;
+  }, [hasMore]);
+
+  useEffect(() => {
+    editionsLengthRef.current = editions.length;
+    if (!swiperInstance) return;
+    swiperInstance.update();
+    if (pendingSlideNextRef.current) {
+      pendingSlideNextRef.current = false;
+      swiperInstance.slideNext();
+    }
+    const rafId = requestAnimationFrame(() => {
+      syncNavState(swiperInstance);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [editions.length, swiperInstance]);
 
   const fetchEditionsPage = async (pageNum: number) => {
     try {
@@ -69,21 +104,25 @@ export const PreviousEditions: React.FC<PreviousEditionsProps> = ({
         nextHasMore = false;
       }
 
-      return { items, hasMore: nextHasMore };
+      return { items, hasMore: nextHasMore, ok: true };
     } catch (err) {
       console.error("[PreviousEditions] fetch page failed:", err);
-      return { items: [], hasMore: false };
+      return { items: [], hasMore: false, ok: false };
     }
   };
 
   const fetchInitial = async () => {
     setLoading(true);
-    const { items, hasMore: more } = await fetchEditionsPage(1);
+    pageRef.current = 1;
+    setPage(1);
+    const { items, hasMore: more, ok } = await fetchEditionsPage(1);
     if (items.length > 0) {
       setEditions(items);
+      hasMoreRef.current = more;
       setHasMore(more);
-    } else {
+    } else if (ok) {
       setEditions([]);
+      hasMoreRef.current = false;
       setHasMore(false);
     }
     setLoading(false);
@@ -99,34 +138,64 @@ export const PreviousEditions: React.FC<PreviousEditionsProps> = ({
     fetchInitial();
   }, [isSubscribed]);
 
-  const loadNextPage = async () => {
-    if (loadingMore || !hasMore) return;
+  const loadNextPage = async (): Promise<number> => {
+    if (loadingMoreRef.current || !hasMoreRef.current) return 0;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
-    const nextPage = page + 1;
-    const { items, hasMore: more } = await fetchEditionsPage(nextPage);
+    try {
+      const nextPage = pageRef.current + 1;
+      const { items, hasMore: more, ok } = await fetchEditionsPage(nextPage);
 
-    if (items.length > 0) {
-      setEditions((prev) => {
-        const existing = new Set(prev.map((e) => e.id));
-        const newUnique = items.filter((item) => !existing.has(item.id));
-        return [...prev, ...newUnique];
-      });
-      setPage(nextPage);
-      setHasMore(more);
-    } else {
+      if (!ok) {
+        return 0;
+      }
+
+      if (items.length > 0) {
+        pageRef.current = nextPage;
+        setPage(nextPage);
+        hasMoreRef.current = more;
+        setHasMore(more);
+        setEditions((prev) => {
+          const existing = new Set(prev.map((e) => e.id));
+          const newUnique = items.filter((item) => !existing.has(item.id));
+          return [...prev, ...newUnique];
+        });
+        return items.length;
+      }
+
+      hasMoreRef.current = false;
       setHasMore(false);
+      return 0;
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
     }
-    setLoadingMore(false);
+  };
+
+  const shouldLoadMore = (swiper: SwiperClass) => {
+    if (!hasMoreRef.current || loadingMoreRef.current) return false;
+    const spv = swiper.params.slidesPerView;
+    const visible = typeof spv === "number" ? Math.ceil(spv) : 1;
+    return swiper.isEnd || swiper.activeIndex + visible >= editionsLengthRef.current - 2;
   };
 
   const handleNextSlide = async () => {
-    if (!swiperInstance) return;
+    if (!swiperInstance || loadingMoreRef.current) return;
 
-    const isNearEnd = swiperInstance.activeIndex >= editions.length - 3;
-    if (isNearEnd && hasMore && !loadingMore) {
-      await loadNextPage();
+    const wasAtEnd = swiperInstance.isEnd;
+    if (wasAtEnd && hasMoreRef.current) {
+      pendingSlideNextRef.current = true;
+      const added = await loadNextPage();
+      if (added === 0) {
+        pendingSlideNextRef.current = false;
+      }
+      return;
     }
+
     swiperInstance.slideNext();
+    if (shouldLoadMore(swiperInstance)) {
+      void loadNextPage();
+    }
   };
 
   const handleImgError = (id: string) => {
@@ -158,14 +227,27 @@ export const PreviousEditions: React.FC<PreviousEditionsProps> = ({
             <>
               {/* Swiper Carousel */}
               <Swiper
-                onSwiper={setSwiperInstance}
+                onSwiper={(swiper) => {
+                  setSwiperInstance(swiper);
+                  syncNavState(swiper);
+                }}
                 modules={[Navigation]}
                 spaceBetween={24}
                 slidesPerView={1.15}
                 onSlideChange={(swiper) => {
-                  if (swiper.activeIndex >= editions.length - 3 && hasMore && !loadingMore) {
-                    loadNextPage();
+                  syncNavState(swiper);
+                  if (shouldLoadMore(swiper)) {
+                    void loadNextPage();
                   }
+                }}
+                onReachEnd={(swiper) => {
+                  syncNavState(swiper);
+                  if (hasMoreRef.current && !loadingMoreRef.current) {
+                    void loadNextPage();
+                  }
+                }}
+                onResize={(swiper) => {
+                  syncNavState(swiper);
                 }}
                 breakpoints={{
                   480: { slidesPerView: 1.8, spaceBetween: 20 },
@@ -252,7 +334,8 @@ export const PreviousEditions: React.FC<PreviousEditionsProps> = ({
                 <button
                   type="button"
                   onClick={() => swiperInstance?.slidePrev()}
-                  className="w-10 h-10 rounded-full border border-gray-300 flex items-center justify-center text-gray-600 hover:text-black hover:border-gray-800 transition-colors cursor-pointer"
+                  disabled={isBeginning}
+                  className="w-10 h-10 rounded-full border border-gray-300 flex items-center justify-center text-gray-600 hover:text-black hover:border-gray-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   aria-label="Previous edition"
                 >
                   <ChevronLeft className="w-5 h-5 stroke-[1.75]" />
@@ -260,8 +343,8 @@ export const PreviousEditions: React.FC<PreviousEditionsProps> = ({
                 <button
                   type="button"
                   onClick={handleNextSlide}
-                  disabled={loadingMore}
-                  className="w-10 h-10 rounded-full border border-gray-300 flex items-center justify-center text-gray-600 hover:text-black hover:border-gray-800 transition-colors cursor-pointer disabled:opacity-50"
+                  disabled={loadingMore || (isEnd && !hasMore)}
+                  className="w-10 h-10 rounded-full border border-gray-300 flex items-center justify-center text-gray-600 hover:text-black hover:border-gray-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   aria-label="Next edition"
                 >
                   {loadingMore ? (
