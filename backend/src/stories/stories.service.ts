@@ -11,6 +11,7 @@ import { PrismaService } from '../common/prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { SubscriptionService } from '../subscription/subscription.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { RevalidateService } from '../common/revalidate/revalidate.service.js';
 import { CreateStoryDto } from './dto/create-story.dto.js';
@@ -55,6 +56,7 @@ export class StoriesService {
     private mailService: MailService,
     private revalidateService: RevalidateService,
     @Optional() private subscriptionService?: SubscriptionService,
+    @Optional() private settingsService?: SettingsService,
   ) { }
 
   private async sendStoryPublishedEmail(story: StoryRow, type: 'EMAGAZINE' | 'WEB'): Promise<boolean> {
@@ -294,8 +296,11 @@ export class StoriesService {
       queryParams,
     );
 
-    // For public catalog queries (not internal editorial), truncate content to preview only
-    if (!isEditorialQuery) {
+    // For public catalog queries (not internal editorial), truncate content to preview only when subscriptions are enabled
+    const subscriptionEnabled = this.settingsService
+      ? await this.settingsService.isSubscriptionEnabled()
+      : true;
+    if (!isEditorialQuery && subscriptionEnabled) {
       for (const item of data) {
         if (item.content) {
           item.content = this.generateContentPreview(item.content);
@@ -411,9 +416,13 @@ export class StoriesService {
       );
     }
 
+    const subscriptionEnabled = this.settingsService
+      ? await this.settingsService.isSubscriptionEnabled()
+      : true;
+
     let isSubscribed = false;
 
-    if (userId) {
+    if (subscriptionEnabled && userId) {
       try {
         if (this.subscriptionService) {
           const sub = await this.subscriptionService.getByUserId(userId);
@@ -431,7 +440,7 @@ export class StoriesService {
       }
     }
 
-    const hasFullAccess = isAuthor || isEditorOrAdmin || isSubscribed;
+    const hasFullAccess = !subscriptionEnabled || isAuthor || isEditorOrAdmin || isSubscribed;
     const totalLength = story.content ? story.content.length : 0;
     let previewLength = totalLength;
 

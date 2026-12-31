@@ -20,6 +20,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import type { AuthUser } from '../auth/decorators/current-user.decorator.js';
 import { SettingsService } from './settings.service.js';
 import { UpdateEditorsNoteDto } from './dto/update-editors-note.dto.js';
+import { UpdateSubscriptionSettingsDto } from './dto/update-subscription-settings.dto.js';
 import { CreateStudentApplicationDto, GrantStudentPassDto } from './dto/create-student-application.dto.js';
 import { UpdateStudentStatusDto } from './dto/update-student-status.dto.js';
 
@@ -27,6 +28,29 @@ import { UpdateStudentStatusDto } from './dto/update-student-status.dto.js';
 @Controller()
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
+
+  @Get('settings/subscription')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Get global subscription paywall enabled status (Public)' })
+  async getSubscriptionSettings() {
+    return this.settingsService.getSubscriptionSettings();
+  }
+
+  @Patch('editorial/settings/subscription')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('EDITOR', 'ADMIN')
+  @ApiOperation({ summary: '[Editor] Update global subscription paywall enabled status and/or price in INR' })
+  async updateSubscriptionSettings(
+    @Body() dto: UpdateSubscriptionSettingsDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.settingsService.updateSubscriptionSettings(
+      { enabled: dto.enabled, priceInr: dto.priceInr },
+      actor?.id,
+    );
+  }
 
   @Get('settings/editors-note')
   @ApiOperation({ summary: 'Get current Editor Note (Public)' })

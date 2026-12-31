@@ -51,6 +51,7 @@ interface StatsData {
   student: number;
   cancelled?: number;
   expired: number;
+  priceInr?: number;
   estimatedRevenue: number;
 }
 
@@ -135,6 +136,117 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
   const [cancellingSub, setCancellingSub] = useState<SubscriberItem | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
 
+  // Global subscription paywall toggle & price state
+  const [subscriptionEnabled, setSubscriptionEnabled] = useState<boolean>(true);
+  const [priceInr, setPriceInr] = useState<number>(1);
+  const [priceInput, setPriceInput] = useState<string>("1");
+  const [priceSaving, setPriceSaving] = useState<boolean>(false);
+  const [priceError, setPriceError] = useState<string | null>(null);
+  const [modeLoading, setModeLoading] = useState<boolean>(true);
+  const [toggleSaving, setToggleSaving] = useState<boolean>(false);
+  const [toggleConfirmOpen, setToggleConfirmOpen] = useState<boolean>(false);
+  const [toggleError, setToggleError] = useState<string | null>(null);
+
+  const fetchSubscriptionMode = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/settings/subscription`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const enabled = data?.enabled !== false;
+        const parsedPrice = Number(data?.priceInr);
+        const safePrice =
+          Number.isFinite(parsedPrice) && parsedPrice >= 1 && parsedPrice <= 100000
+            ? Math.round(parsedPrice)
+            : 1;
+        setSubscriptionEnabled(enabled);
+        setPriceInr(safePrice);
+        setPriceInput(String(safePrice));
+        if (typeof window !== "undefined") {
+          localStorage.setItem("akam_subscription_enabled", String(enabled));
+          localStorage.setItem("akam_subscription_price_inr", String(safePrice));
+        }
+      }
+    } catch (e) {
+      console.error("Failed to fetch subscription paywall mode", e);
+    } finally {
+      setModeLoading(false);
+    }
+  }, []);
+
+  const handleSavePrice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(priceInput.trim());
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100000) {
+      setPriceError("Enter a whole number between ₹1 and ₹1,00,000.");
+      return;
+    }
+    setPriceSaving(true);
+    setPriceError(null);
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/editorial/settings/subscription`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priceInr: parsed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || "Failed to update subscription price");
+      }
+      const savedPrice = Number(data?.priceInr) || parsed;
+      setPriceInr(savedPrice);
+      setPriceInput(String(savedPrice));
+      if (typeof window !== "undefined") {
+        localStorage.setItem("akam_subscription_price_inr", String(savedPrice));
+        window.dispatchEvent(new Event("akam_subscription_refresh"));
+      }
+      await fetchStats();
+      if (onNotify) {
+        onNotify(`Updated 6-month subscription price to ₹${savedPrice}.`);
+      }
+    } catch (err: any) {
+      setPriceError(err?.message || "Failed to update subscription price");
+    } finally {
+      setPriceSaving(false);
+    }
+  };
+
+  const handleToggleSubscriptionMode = async () => {
+    const nextEnabled = !subscriptionEnabled;
+    setToggleSaving(true);
+    setToggleError(null);
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/editorial/settings/subscription`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: nextEnabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || "Failed to update subscription mode");
+      }
+      const confirmed = data?.enabled !== false;
+      setSubscriptionEnabled(confirmed);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("akam_subscription_enabled", String(confirmed));
+        window.dispatchEvent(new Event("akam_subscription_refresh"));
+      }
+      setToggleConfirmOpen(false);
+      if (onNotify) {
+        onNotify(
+          confirmed
+            ? "Subscriptions enabled — paywall is now active across the site."
+            : "Subscriptions disabled — all stories and e-magazines are now free to read.",
+        );
+      }
+    } catch (err: any) {
+      setToggleError(err?.message || "Failed to update subscription mode");
+    } finally {
+      setToggleSaving(false);
+    }
+  };
+
   // Debounce search query
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -197,7 +309,8 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
 
   useEffect(() => {
     fetchStats();
-  }, [fetchStats]);
+    fetchSubscriptionMode();
+  }, [fetchStats, fetchSubscriptionMode]);
 
   useEffect(() => {
     fetchList();
@@ -207,14 +320,15 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
     const onSyncRefresh = () => {
       fetchStats();
       fetchList();
+      fetchSubscriptionMode();
     };
     window.addEventListener("akam_subscription_refresh", onSyncRefresh);
     return () => window.removeEventListener("akam_subscription_refresh", onSyncRefresh);
-  }, [fetchStats, fetchList]);
+  }, [fetchStats, fetchList, fetchSubscriptionMode]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([fetchStats(), fetchList()]);
+    await Promise.all([fetchStats(), fetchList(), fetchSubscriptionMode()]);
   };
 
   // Grant Subscription
@@ -332,7 +446,7 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
       ];
 
       const rows = exportData.map((item) => {
-        const category = item.isStudent ? "Student Free Pass" : "Paid Subscription (₹1)";
+        const category = item.isStudent ? "Student Free Pass" : `Paid Subscription (₹${priceInr})`;
         const remaining = getRemainingDaysText(item.endDate, item.isActive, item.status);
         return [
           `"${item.id}"`,
@@ -410,6 +524,131 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
 
   return (
     <div className="space-y-6 font-poppins">
+      {/* Global Subscription Paywall & Price Control */}
+      <div
+        className={`rounded-2xl border p-4 sm:p-5 space-y-4 transition-colors ${
+          subscriptionEnabled
+            ? "bg-white border-gray-200"
+            : "bg-amber-50/70 border-amber-200"
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h3 className="text-sm font-bold text-gray-950">Subscription Paywall</h3>
+              {modeLoading ? (
+                <span className="text-[11px] font-medium text-gray-400">Checking...</span>
+              ) : subscriptionEnabled ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Active
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                  <AlertCircle className="w-3 h-3" />
+                  Disabled — Free Mode
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-gray-600 leading-relaxed max-w-2xl">
+              {subscriptionEnabled
+                ? "Non-subscribers see story previews, locked Akam Masika editions, and checkout. Disabling unlocks all content for free and pauses new payments and student applications."
+                : "All stories and Akam Masika editions are currently free for everyone. New payments and student applications are paused. Existing subscriber passes and expiry dates remain saved."}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={subscriptionEnabled}
+              aria-label={subscriptionEnabled ? "Disable subscriptions globally" : "Enable subscriptions globally"}
+              disabled={modeLoading || toggleSaving}
+              onClick={() => {
+                setToggleError(null);
+                setToggleConfirmOpen(true);
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-gray-900 ${
+                subscriptionEnabled ? "bg-emerald-600" : "bg-gray-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                  subscriptionEnabled ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
+
+            <button
+              type="button"
+              disabled={modeLoading || toggleSaving}
+              onClick={() => {
+                setToggleError(null);
+                setToggleConfirmOpen(true);
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                subscriptionEnabled
+                  ? "bg-white border-rose-200 text-rose-700 hover:bg-rose-50"
+                  : "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700"
+              }`}
+            >
+              {subscriptionEnabled ? "Disable Subscriptions" : "Enable Subscriptions"}
+            </button>
+          </div>
+        </div>
+
+        {/* 6-Month Pass Price Control */}
+        <form
+          onSubmit={handleSavePrice}
+          className="pt-4 border-t border-gray-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div>
+            <label
+              htmlFor="subscription-price-inr"
+              className="block text-xs font-bold text-gray-900"
+            >
+              6-Month Digital Pass Price (INR)
+            </label>
+            <p className="text-[11px] text-gray-500 mt-0.5">
+              Enforced server-side on PayU checkout and reflected across plans, paywalls, and estimated revenue.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-500">
+                ₹
+              </span>
+              <input
+                id="subscription-price-inr"
+                type="number"
+                min={1}
+                max={100000}
+                step={1}
+                inputMode="numeric"
+                value={priceInput}
+                disabled={modeLoading || priceSaving}
+                onChange={(e) => {
+                  setPriceInput(e.target.value);
+                  if (priceError) setPriceError(null);
+                }}
+                className="w-28 pl-7 pr-3 py-2 text-xs font-semibold text-gray-950 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-gray-900 disabled:opacity-50"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={modeLoading || priceSaving || Number(priceInput.trim()) === priceInr}
+              className="px-3.5 py-2 rounded-xl bg-gray-950 text-white text-xs font-semibold hover:bg-black/85 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              {priceSaving ? "Saving..." : "Save Price"}
+            </button>
+          </div>
+        </form>
+        {priceError && (
+          <p className="text-xs text-rose-700 font-medium">{priceError}</p>
+        )}
+      </div>
+
       {/* Sub-Tabs Switcher Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200/80 pb-4">
         <div>
@@ -521,7 +760,7 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
               <div className="bg-white border border-gray-200 rounded-2xl p-3 sm:p-4 shadow-2xs">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold text-gray-500">
-                    Paid (₹1)
+                    Paid (₹{priceInr})
                   </span>
                   <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                     <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -696,7 +935,7 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
                 typeFilter === "PAID" ? "bg-white text-blue-700 shadow-2xs" : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              Paid (₹1)
+              Paid (₹{priceInr})
             </button>
             <button
               onClick={() => {
@@ -809,7 +1048,7 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">
                             <ShieldCheck className="w-3 h-3" />
-                            6-Month (₹1)
+                            6-Month (₹{priceInr})
                           </span>
                         )}
                       </div>
@@ -927,7 +1166,7 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">
                               <ShieldCheck className="w-3 h-3" />
-                              6-Month Pass (₹1)
+                              6-Month Pass (₹{priceInr})
                             </span>
                           )}
                         </td>
@@ -1105,7 +1344,7 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
                       <ShieldCheck className="w-4 h-4 text-blue-600" />
                       Paid Pass
                     </div>
-                    <p className="text-[11px] text-gray-500 mt-1">₹1 Digital Access</p>
+                    <p className="text-[11px] text-gray-500 mt-1">₹{priceInr} Digital Access</p>
                   </button>
                   <button
                     type="button"
@@ -1176,6 +1415,72 @@ export const SubscriptionManagementPanel: React.FC<SubscriptionManagementPanelPr
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirm Toggle Subscription Mode */}
+      {toggleConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs font-poppins animate-in fade-in duration-200">
+          <div className="bg-white border border-gray-200 rounded-2xl sm:rounded-3xl max-w-sm w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
+            <div
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-4 ${
+                subscriptionEnabled
+                  ? "bg-amber-50 text-amber-600"
+                  : "bg-emerald-50 text-emerald-600"
+              }`}
+            >
+              {subscriptionEnabled ? (
+                <AlertCircle className="w-6 h-6" />
+              ) : (
+                <ShieldCheck className="w-6 h-6" />
+              )}
+            </div>
+            <h3 className="text-base font-bold text-gray-950 mb-1">
+              {subscriptionEnabled ? "Disable Subscriptions?" : "Enable Subscriptions?"}
+            </h3>
+            <p className="text-xs text-gray-600 mb-4 leading-relaxed">
+              {subscriptionEnabled
+                ? "All full stories and Akam Masika e-magazine editions will become free for everyone immediately. New PayU checkouts and student pass applications will be paused. Existing subscriber records and expiry dates will be preserved."
+                : "Paywalls will immediately turn back on for non-subscribers. Existing active subscribers and approved students will keep their access until their expiry date."}
+            </p>
+            {toggleError && (
+              <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {toggleError}
+              </div>
+            )}
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={toggleSaving}
+                onClick={() => {
+                  setToggleConfirmOpen(false);
+                  setToggleError(null);
+                }}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-100 transition cursor-pointer font-medium text-xs text-center disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleSubscriptionMode}
+                disabled={toggleSaving}
+                className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-white transition cursor-pointer font-medium text-xs disabled:opacity-50 text-center inline-flex items-center justify-center gap-1.5 ${
+                  subscriptionEnabled
+                    ? "bg-amber-600 hover:bg-amber-700"
+                    : "bg-emerald-600 hover:bg-emerald-700"
+                }`}
+              >
+                {toggleSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>
+                  {toggleSaving
+                    ? "Saving..."
+                    : subscriptionEnabled
+                      ? "Yes, Disable"
+                      : "Yes, Enable"}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}

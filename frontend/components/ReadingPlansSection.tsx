@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Check, ArrowRight } from "lucide-react";
 import Button from "./ui/Button";
+import { useSubscription } from "@/lib/useSubscription";
 
 interface BubblePoint {
   id: number;
@@ -347,6 +348,7 @@ export const ReadingPlansSection: React.FC<ReadingPlansSectionProps> = ({
   isLoggedIn: propIsLoggedIn,
   className = "",
 }) => {
+  const { priceInr } = useSubscription();
   const [categories] = useState<FeatureCategory[]>(defaultCategories);
   const [localIsLoggedIn, setLocalIsLoggedIn] = useState(false);
 
@@ -433,7 +435,7 @@ export const ReadingPlansSection: React.FC<ReadingPlansSectionProps> = ({
                   6-Month Pass
                 </span>
                 <div className="text-xs sm:text-base font-semibold text-dark-bg">
-                  ₹1 <span className="block sm:inline text-[9px] sm:text-xs text-gray-400 font-normal">/ 6 months</span>
+                  ₹{priceInr} <span className="block sm:inline text-[9px] sm:text-xs text-gray-400 font-normal">/ 6 months</span>
                 </div>
               </div>
             </div>
@@ -509,7 +511,7 @@ export const ReadingPlansSection: React.FC<ReadingPlansSectionProps> = ({
               iconPosition="right"
               className="w-full sm:w-auto group px-7 py-3 text-sm font-medium shadow-xs cursor-pointer"
             >
-              {loggedIn ? "Subscribe — ₹1 / 6 Months" : "Sign in to Subscribe"}
+              {loggedIn ? `Subscribe — ₹${priceInr} / 6 Months` : "Sign in to Subscribe"}
             </Button>
 
             {onStudentApply && (

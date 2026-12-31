@@ -1,10 +1,19 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { MailService } from '../mail/mail.service.js';
+import { RevalidateService } from '../common/revalidate/revalidate.service.js';
 import { UpdateEditorsNoteDto } from './dto/update-editors-note.dto.js';
 import { GrantStudentPassDto } from './dto/create-student-application.dto.js';
+
+export interface SubscriptionSettingsValue {
+  enabled: boolean;
+  priceInr: number;
+  updatedAt?: string;
+}
+
+const DEFAULT_SUBSCRIPTION_PRICE_INR = 1;
 
 export interface EditorsNoteValue {
   title: string;
@@ -43,7 +52,109 @@ export class SettingsService {
     private configService: ConfigService,
     private notificationsService: NotificationsService,
     private mailService: MailService,
+    private revalidateService: RevalidateService,
   ) {}
+
+  async getSubscriptionSettings(): Promise<SubscriptionSettingsValue> {
+    try {
+      const row = await this.prisma.queryOne<{ value: any; updatedAt?: Date | string }>(
+        `SELECT value, "updatedAt" FROM site_setting WHERE key = 'subscription_settings' LIMIT 1`,
+      );
+      if (!row || row.value === undefined || row.value === null) {
+        return { enabled: true, priceInr: DEFAULT_SUBSCRIPTION_PRICE_INR };
+      }
+      const val = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
+      const rawPrice = Number(val.priceInr);
+      const priceInr =
+        Number.isFinite(rawPrice) && rawPrice >= 1 && rawPrice <= 100000
+          ? Math.round(rawPrice)
+          : DEFAULT_SUBSCRIPTION_PRICE_INR;
+      return {
+        enabled: val.enabled !== false,
+        priceInr,
+        updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : undefined,
+      };
+    } catch (err: any) {
+      this.logger.warn(`Failed to read subscription_settings, defaulting to enabled/₹1: ${err.message}`);
+      return { enabled: true, priceInr: DEFAULT_SUBSCRIPTION_PRICE_INR };
+    }
+  }
+
+  async isSubscriptionEnabled(): Promise<boolean> {
+    const settings = await this.getSubscriptionSettings();
+    return settings.enabled;
+  }
+
+  async getSubscriptionPriceInr(): Promise<number> {
+    const settings = await this.getSubscriptionSettings();
+    return settings.priceInr;
+  }
+
+  async updateSubscriptionSettings(
+    input: { enabled?: boolean; priceInr?: number },
+    actorId?: string,
+  ): Promise<SubscriptionSettingsValue> {
+    const current = await this.getSubscriptionSettings();
+    const nextEnabled =
+      input.enabled !== undefined ? Boolean(input.enabled) : current.enabled;
+    const nextPrice =
+      input.priceInr !== undefined ? Math.round(Number(input.priceInr)) : current.priceInr;
+
+    if (!Number.isFinite(nextPrice) || nextPrice < 1 || nextPrice > 100000) {
+      throw new BadRequestException('Subscription price must be an integer between ₹1 and ₹1,00,000.');
+    }
+
+    const payload = { enabled: nextEnabled, priceInr: nextPrice };
+    await this.prisma.execute(
+      `INSERT INTO site_setting (key, value, "updatedAt")
+       VALUES ('subscription_settings', $1::jsonb, now())
+       ON CONFLICT (key) DO UPDATE
+       SET value = EXCLUDED.value, "updatedAt" = now()`,
+      [JSON.stringify(payload)],
+    );
+
+    const changes: string[] = [];
+    if (input.enabled !== undefined && nextEnabled !== current.enabled) {
+      changes.push(
+        nextEnabled
+          ? 'enabled subscription paywall globally'
+          : 'disabled subscription paywall globally (all stories and e-magazines free)',
+      );
+    }
+    if (input.priceInr !== undefined && nextPrice !== current.priceInr) {
+      changes.push(`updated 6-month pass price from ₹${current.priceInr} to ₹${nextPrice}`);
+    }
+
+    await this.notificationsService.recordEditorialAuditLog({
+      userId: actorId ?? null,
+      type:
+        input.priceInr !== undefined && input.enabled === undefined
+          ? 'SUBSCRIPTION_PRICE_UPDATED'
+          : 'SUBSCRIPTION_MODE_UPDATED',
+      category: 'EDITORIAL',
+      message:
+        changes.length > 0
+          ? `Editorial team ${changes.join(' and ')}`
+          : `Saved subscription settings (enabled: ${nextEnabled}, price: ₹${nextPrice})`,
+      entityId: 'subscription_settings',
+      entityType: 'SETTING',
+      details: {
+        enabled: nextEnabled,
+        priceInr: nextPrice,
+        previousEnabled: current.enabled,
+        previousPriceInr: current.priceInr,
+      },
+    });
+
+    await Promise.allSettled([
+      this.revalidateService.revalidate('homepage', '/'),
+      this.revalidateService.revalidate('emagazine', '/emagazine'),
+      this.revalidateService.revalidate('stories', '/works'),
+      this.revalidateService.revalidate(undefined, '/plans'),
+    ]);
+
+    return { enabled: nextEnabled, priceInr: nextPrice, updatedAt: new Date().toISOString() };
+  }
 
   async getEditorsNote(): Promise<EditorsNoteValue> {
     const row = await this.prisma.queryOne<{ value: any }>(
@@ -227,6 +338,11 @@ export class SettingsService {
     idCardName?: string;
     referenceId?: string;
   }): Promise<StudentApplicationRecord> {
+    const subscriptionEnabled = await this.isSubscriptionEnabled();
+    if (!subscriptionEnabled) {
+      throw new BadRequestException('Subscriptions are currently disabled. All content is currently free to read.');
+    }
+
     const list = await this.getStudentApplications();
     const refId =
       dto.referenceId ||
