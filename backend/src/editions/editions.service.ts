@@ -247,12 +247,12 @@ export class EditionsService {
     const isPublished = dto.isPublished !== undefined ? dto.isPublished : existing.isPublished;
     const sortOrder = dto.sortOrder !== undefined ? dto.sortOrder : existing.sortOrder;
 
-    if (dto.pdfUrl !== undefined && dto.pdfUrl !== existing.pdfUrl && existing.pdfUrl) {
-      this.uploadsService.deleteFileByUrl(existing.pdfUrl, { allowPrivate: true });
+    if (dto.pdfUrl !== undefined) {
+      this.uploadsService.deleteReplacedFile(existing.pdfUrl, dto.pdfUrl, { allowPrivate: true });
     }
 
-    if (dto.coverImage !== undefined && dto.coverImage !== existing.coverImage && existing.coverImage) {
-      this.uploadsService.deleteFileByUrl(existing.coverImage);
+    if (dto.coverImage !== undefined) {
+      this.uploadsService.deleteReplacedFile(existing.coverImage, dto.coverImage);
     }
 
     const sql = `

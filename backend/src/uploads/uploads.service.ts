@@ -5,7 +5,7 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import type { Request, Response } from 'express';
 import { R2StorageService } from './r2-storage.service.js';
-import { isPrivateUpload, normalizeUploadPath } from './upload-paths.js';
+import { isPrivateUpload, normalizeUploadPath, ON_SERVER_MARKER } from './upload-paths.js';
 
 type StorageBucket = 'avatars' | 'covers' | 'inline-images' | 'books' | 'reviews';
 
@@ -67,7 +67,8 @@ export class UploadsService {
     }
     // Private files keep an /uploads link, which is refused when opened directly
     const backendUrl = this.configService.get<string>('BACKEND_URL') ?? 'http://localhost:3000';
-    return `${backendUrl}/uploads/${key}`;
+    const marker = this.storage.enabled && !isPrivateUpload(key) ? ON_SERVER_MARKER : '';
+    return `${backendUrl}/uploads/${key}${marker}`;
   }
 
   /**
@@ -99,6 +100,32 @@ export class UploadsService {
         .delete(key)
         .catch((err) => this.logger.error(`Failed to delete upload from R2: ${key}`, err));
     }
+  }
+
+  /**
+   * Deletes the old file after a link was changed. Does nothing if both links lead to the same file,
+   * because one file can be linked both on this server and in the public bucket.
+   */
+  deleteReplacedFile(
+    oldUrl: string | null | undefined,
+    newUrl: string | null | undefined,
+    options: { allowPrivate?: boolean } = {},
+  ): void {
+    if (!oldUrl || oldUrl === newUrl) return;
+    if (newUrl && this.isSameFile(oldUrl, newUrl)) return;
+    this.deleteFileByUrl(oldUrl, options);
+  }
+
+  private isSameFile(a: string, b: string): boolean {
+    const key = this.keyFromUrl(a);
+    return key !== null && key === this.keyFromUrl(b);
+  }
+
+  /** Whether the text links to this file, with either its old or its new address. */
+  contentUsesFile(content: string | null | undefined, fileUrl: string): boolean {
+    if (!content) return false;
+    const key = this.keyFromUrl(fileUrl);
+    return content.includes(fileUrl) || (key !== null && content.includes(`/${key}`));
   }
 
   deleteFilesFromContent(content: string | null | undefined): void {

@@ -125,8 +125,8 @@ export class BooksService {
   async update(id: string, dto: UpdateBookDto, actorId?: string): Promise<BookReleaseItem> {
     const existing = await this.findOne(id);
 
-    if (dto.coverImage !== undefined && dto.coverImage !== existing.coverImage && existing.coverImage) {
-      this.uploadsService.deleteFileByUrl(existing.coverImage);
+    if (dto.coverImage !== undefined) {
+      this.uploadsService.deleteReplacedFile(existing.coverImage, dto.coverImage);
     }
 
     const title = dto.title ?? existing.title;

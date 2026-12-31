@@ -644,9 +644,10 @@ export class StoriesService {
     const isOldCoverStillReferenced =
       story.coverImageUrl &&
       (story.coverImageUrl === story.mediaUrl ||
-        Boolean(story.content && story.content.includes(story.coverImageUrl)));
-    if (story.coverImageUrl && story.coverImageUrl !== coverImageUrl && !isOldCoverStillReferenced) {
-      this.uploadsService.deleteFileByUrl(story.coverImageUrl);
+        this.uploadsService.contentUsesFile(story.mediaUrl, story.coverImageUrl) ||
+        this.uploadsService.contentUsesFile(story.content, story.coverImageUrl));
+    if (!isOldCoverStillReferenced) {
+      this.uploadsService.deleteReplacedFile(story.coverImageUrl, coverImageUrl);
     }
 
     return this.prisma.queryOne(

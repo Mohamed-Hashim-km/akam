@@ -430,9 +430,7 @@ export class UsersService {
 
   async updateAvatar(id: string, avatarUrl: string): Promise<UserRow> {
     const existing = await this.findById(id);
-    if (existing.avatarUrl && existing.avatarUrl !== avatarUrl) {
-      this.uploadsService.deleteFileByUrl(existing.avatarUrl);
-    }
+    this.uploadsService.deleteReplacedFile(existing.avatarUrl, avatarUrl);
 
     const user = await this.prisma.queryOne<UserRow>(
       `UPDATE "user" SET "avatarUrl" = $1, "updatedAt" = now()
@@ -504,8 +502,8 @@ export class UsersService {
     );
 
     if (existing) {
-      if (dto.avatarUrl && existing.avatarUrl && existing.avatarUrl !== dto.avatarUrl) {
-        this.uploadsService.deleteFileByUrl(existing.avatarUrl);
+      if (dto.avatarUrl) {
+        this.uploadsService.deleteReplacedFile(existing.avatarUrl, dto.avatarUrl);
       }
 
       const sortVal = typeof dto.sortOrder === 'number' ? dto.sortOrder : parseInt(String(dto.sortOrder || '0'), 10);
@@ -604,8 +602,8 @@ export class UsersService {
       }
     }
 
-    if (dto.avatarUrl !== undefined && existing.avatarUrl && existing.avatarUrl !== dto.avatarUrl) {
-      this.uploadsService.deleteFileByUrl(existing.avatarUrl);
+    if (dto.avatarUrl !== undefined) {
+      this.uploadsService.deleteReplacedFile(existing.avatarUrl, dto.avatarUrl);
     }
 
     const updates: string[] = ['"updatedAt" = now()'];

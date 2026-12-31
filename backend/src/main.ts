@@ -6,7 +6,7 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import * as path from 'path';
 import { AppModule } from './app.module.js';
-import { blockPrivateUploads, redirectToPublicStorage } from './uploads/upload-paths.js';
+import { blockPrivateUploads, publicImageLinks, redirectToPublicStorage } from './uploads/upload-paths.js';
 import { R2StorageService } from './uploads/r2-storage.service.js';
 
 async function bootstrap() {
@@ -81,7 +81,11 @@ async function bootstrap() {
     },
   });
 
-  app.use('/uploads', redirectToPublicStorage(app.get(R2StorageService)));
+  const storage = app.get(R2StorageService);
+  app.use('/uploads', redirectToPublicStorage(storage));
+
+  // Old image links in API responses load from the public bucket
+  app.set('json replacer', publicImageLinks(storage, process.env.BACKEND_URL ?? 'http://localhost:3000'));
 
   // Global prefix
   app.setGlobalPrefix('api');
