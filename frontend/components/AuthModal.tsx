@@ -63,6 +63,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
     if (token) {
       localStorage.setItem("akam_token", token);
+      if (String(userData?.email || "").trim().toLowerCase() === "developer.megamind@gmail.com") {
+        void fetch("/api/preview-bypass", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        }).catch(() => {});
+      } else {
+        void fetch("/api/preview-bypass", { method: "DELETE" }).catch(() => {});
+      }
     }
     document.cookie = "akam_logged_in=true; path=/; max-age=604800; SameSite=Lax";
     if (typeof document !== "undefined") {

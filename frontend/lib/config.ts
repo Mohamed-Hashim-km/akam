@@ -68,6 +68,7 @@ export const apiFetch = async (url: string, options: RequestInit = {}) => {
       localStorage.removeItem("akam_user");
       localStorage.removeItem("akam_token");
       document.cookie = "akam_logged_in=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+      void fetch("/api/preview-bypass", { method: "DELETE" }).catch(() => {});
       if (hadUser) {
         window.dispatchEvent(new Event("akam_user_updated"));
       }

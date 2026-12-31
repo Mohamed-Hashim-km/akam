@@ -3,11 +3,32 @@ import type { NextRequest } from "next/server";
 
 // Launch time: January 1, 2027 at 12:00 AM IST (+05:30)
 const LAUNCH_TARGET_MS = new Date("2027-01-01T00:00:00+05:30").getTime();
+const BYPASS_EMAIL = "developer.megamind@gmail.com";
+const BYPASS_COOKIE = "akam_launch_bypass";
+const SERVER_URL = (process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:3000").replace(
+  /\/$/,
+  "",
+);
 
 const STATIC_FILE_RE =
   /\.(?:png|jpe?g|webp|gif|svg|ico|css|js|map|woff2?|ttf|eot|txt|xml|json|webmanifest|mp4|webm)$/i;
 
-export function proxy(request: NextRequest) {
+async function hasVerifiedBypass(token: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${SERVER_URL}/api/users/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return false;
+    const user = await res.json();
+    return String(user?.email || "").trim().toLowerCase() === BYPASS_EMAIL;
+  } catch {
+    return false;
+  }
+}
+
+export async function proxy(request: NextRequest) {
   if (Date.now() >= LAUNCH_TARGET_MS) {
     return NextResponse.next();
   }
@@ -22,6 +43,26 @@ export function proxy(request: NextRequest) {
     STATIC_FILE_RE.test(pathname)
   ) {
     return NextResponse.next();
+  }
+
+  const bypassToken = request.cookies.get(BYPASS_COOKIE)?.value;
+  if (bypassToken) {
+    const allowed = await hasVerifiedBypass(bypassToken);
+    if (allowed) {
+      return NextResponse.next();
+    }
+    const proto = request.headers.get("x-forwarded-proto");
+    const isHttps = proto ? proto.split(",")[0].trim() === "https" : request.nextUrl.protocol === "https:";
+    const response = NextResponse.redirect(new URL("/coming-soon", request.url), 307);
+    response.headers.set("Cache-Control", "no-store");
+    response.cookies.set(BYPASS_COOKIE, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isHttps,
+      path: "/",
+      maxAge: 0,
+    });
+    return response;
   }
 
   const response = NextResponse.redirect(new URL("/coming-soon", request.url), 307);
