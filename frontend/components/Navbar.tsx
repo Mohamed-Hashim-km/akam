@@ -363,6 +363,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     const token = localStorage.getItem("akam_token");
     if (savedUser || token) return;
 
+    // Let visitors read the Help page without the sign-in window covering it
+    if (window.location.pathname === "/help") return;
+
     // Initial delay: 1 second after page load
     const initialTimer = setTimeout(() => {
       const liveUser = localStorage.getItem("akam_user");
