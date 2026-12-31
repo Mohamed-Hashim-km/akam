@@ -49,8 +49,6 @@ jobs:
             --exclude 'frontend/.next' \
             --exclude 'backend/uploads' \
             --exclude 'uploads' \
-            --exclude 'prepared-editions' \
-            --exclude 'wetransfer_*' \
             ./ /var/www/akam-digital/
 
       - name: Ensure Directory Structure
