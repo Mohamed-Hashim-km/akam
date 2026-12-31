@@ -7956,7 +7956,7 @@ function EditorialDashboardContent() {
                         <label className="cursor-pointer flex flex-col items-center gap-2">
                           <Archive className="w-6 h-6 text-gray-400" />
                           <span className="text-xs font-semibold text-gray-600">Click to upload PDF</span>
-                          <span className="text-[10px] text-gray-400">Max 50MB</span>
+                          <span className="text-[10px] text-gray-400">Max 100MB</span>
                           <input
                             type="file"
                             accept="application/pdf"
