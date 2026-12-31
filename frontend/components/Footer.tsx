@@ -183,7 +183,7 @@ export const Footer: React.FC<FooterProps> = ({
             <Link href={aboutHref} className="hover:text-white hover:underline transition-colors">
               About Akam
             </Link>
-            <Link href="/help" className="hover:text-white hover:underline transition-colors">
+            <Link href="/how-it-works" className="hover:text-white hover:underline transition-colors">
               How it works
             </Link>
             <Link href={contactHref} className="hover:text-white hover:underline transition-colors">

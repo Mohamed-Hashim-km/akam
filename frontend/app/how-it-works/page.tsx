@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "How it works — AKAM Digital",
   description: "Step-by-step guides with screenshots for AKAM Digital readers and authors.",
-  alternates: { canonical: "https://akamdigital.in/help" },
+  alternates: { canonical: "https://akamdigital.in/how-it-works" },
 };
 
 // Every image has a computer version and a phone version named "m-…"

@@ -364,7 +364,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     if (savedUser || token) return;
 
     // Let visitors read the Help page without the sign-in window covering it
-    if (window.location.pathname === "/help") return;
+    if (window.location.pathname === "/how-it-works") return;
 
     // Initial delay: 1 second after page load
     const initialTimer = setTimeout(() => {
@@ -697,7 +697,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isMediaPage = pathname === "/media" || pathname?.startsWith("/media");
   const isAboutPage = pathname === "/about" || pathname?.startsWith("/about");
   const isEditorialPage = pathname === "/editorial" || pathname?.startsWith("/editorial/");
-  const isHelpPage = pathname === "/help";
+  const isHelpPage = pathname === "/how-it-works";
 
   const isLibraryPage = pathname === "/library" || pathname?.startsWith("/library");
 
@@ -732,7 +732,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { name: "Events", href: "/events" },
     { name: "Media", href: "/media" },
     { name: "About", href: "/about" },
-    { name: "How it works", href: "/help" },
+    { name: "How it works", href: "/how-it-works" },
   ];
 
   if (user) {
