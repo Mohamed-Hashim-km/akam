@@ -697,6 +697,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isMediaPage = pathname === "/media" || pathname?.startsWith("/media");
   const isAboutPage = pathname === "/about" || pathname?.startsWith("/about");
   const isEditorialPage = pathname === "/editorial" || pathname?.startsWith("/editorial/");
+  const isHelpPage = pathname === "/help";
 
   const isLibraryPage = pathname === "/library" || pathname?.startsWith("/library");
 
@@ -722,17 +723,20 @@ export const Navbar: React.FC<NavbarProps> = ({
               ? "Library"
               : isEditorialPage
                 ? "Editorial"
-                : "");
+                : isHelpPage
+                  ? "How it works"
+                  : "");
 
   const navLinks = [
     { name: "E-Magazine", href: "/emagazine" },
     { name: "Events", href: "/events" },
     { name: "Media", href: "/media" },
     { name: "About", href: "/about" },
+    { name: "How it works", href: "/help" },
   ];
 
   if (user) {
-    navLinks.splice(4, 0, { name: "Library", href: "/library" });
+    navLinks.splice(5, 0, { name: "Library", href: "/library" });
   }
 
   if (user && ['EDITOR', 'ADMIN', 'MODERATOR'].includes(user.role)) {
@@ -805,7 +809,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       >
         <div className="container px-4 mx-auto flex items-center justify-between gap-4 sm:gap-6 lg:gap-8 relative">
           {/* Brand Logo & Links */}
-          <div className="flex items-center gap-8 lg:gap-10">
+          <div className="flex items-center gap-8 lg:gap-6 xl:gap-10">
             <Link href="/" className="flex items-center shrink-0 group">
               <Image
                 src={akamLogo}
@@ -816,14 +820,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             </Link>
 
             {/* Desktop Navigation Links + Search Icon */}
-            <nav className="hidden lg:flex items-center justify-center space-x-6 lg:space-x-8 text-sm lg:text-base font-normal text-gray-800">
+            <nav className="hidden lg:flex items-center justify-center space-x-4 xl:space-x-8 text-sm xl:text-base font-normal text-gray-800">
               {navLinks.map((link) => {
                 const isActive = currentActiveNav === link.name;
                 return (
                   <Link
                     key={link.name}
                     href={link.href}
-                    className={`relative py-1 transition-colors group/link ${isActive ? "font-semibold text-gray-950" : "hover:text-black"}`}
+                    className={`relative py-1 whitespace-nowrap transition-colors group/link ${isActive ? "font-semibold text-gray-950" : "hover:text-black"}`}
                   >
                     <span>{link.name}</span>
                     <span
