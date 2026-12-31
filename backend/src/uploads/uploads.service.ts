@@ -234,9 +234,9 @@ export class UploadsService {
     if (file.mimetype !== 'application/pdf') {
       throw new BadRequestException('Only PDF files are allowed.');
     }
-    const maxSize = 100 * 1024 * 1024; // 100MB
+    const maxSize = 150 * 1024 * 1024; // 150MB
     if (file.size > maxSize) {
-      throw new BadRequestException('PDF too large. Maximum size is 100MB.');
+      throw new BadRequestException('PDF too large. Maximum size is 150MB.');
     }
   }
 
