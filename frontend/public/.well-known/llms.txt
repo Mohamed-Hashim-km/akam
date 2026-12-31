@@ -13,7 +13,7 @@
 - [Akam Media](https://akamdigital.in/media): Interviews, discussions, debates, oral histories, and cultural video discourses with regional thinkers.
 - [Membership Plans](https://akamdigital.in/plans): Reader subscription tiers including Free Reader preview, 6-Month All-Access pass, and Free Student Scholar Passes.
 - [Editorial Guidelines](https://akamdigital.in/editorial-guidelines): Standards, submission criteria, and ethical principles for contributing writers and artists.
-- [How it works](https://akamdigital.in/how-it-works): Step-by-step guides with screenshots for readers and authors.
+- [How to use](https://akamdigital.in/how-to-use): Step-by-step guides with screenshots for readers and authors.
 - [About AKAM](https://akamdigital.in/about): Background, literary philosophy, and vision for Malayalam digital publishing.
 - [Contact Editorial Desk](https://akamdigital.in/contact): Communication channels for authors, presses, and reader support.
 
