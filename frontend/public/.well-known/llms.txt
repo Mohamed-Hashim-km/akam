@@ -11,8 +11,9 @@
 - [Communities](https://akamdigital.in/communities): Dedicated discussion forums across Fiction, Malayalam Literature, Poetry, Novellas, Children's Literature, Translations, and Cultural Studies.
 - [Featured Authors](https://akamdigital.in/authors): Profiles of acclaimed Malayalam writers, Jnanpith laureates, Sahitya Akademi awardees, and emerging storytellers.
 - [Akam Media](https://akamdigital.in/media): Interviews, discussions, debates, oral histories, and cultural video discourses with regional thinkers.
-- [Membership Plans](https://akamdigital.in/plans): Reader subscription tiers including Free Reader preview, 6-Month All-Access pass, Annual membership, and Free Student Scholar Passes.
+- [Membership Plans](https://akamdigital.in/plans): Reader subscription tiers including Free Reader preview, 6-Month All-Access pass, and Free Student Scholar Passes.
 - [Editorial Guidelines](https://akamdigital.in/editorial-guidelines): Standards, submission criteria, and ethical principles for contributing writers and artists.
+- [How it works](https://akamdigital.in/help): Step-by-step guides with screenshots for readers and authors.
 - [About AKAM](https://akamdigital.in/about): Background, literary philosophy, and vision for Malayalam digital publishing.
 - [Contact Editorial Desk](https://akamdigital.in/contact): Communication channels for authors, presses, and reader support.
 

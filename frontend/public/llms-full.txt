@@ -60,10 +60,12 @@ Profiles of celebrated Malayalam authors, including Jnanpith laureates, Kerala S
 ### 2.7 Cultural Media & Discourses (`https://akamdigital.in/media`)
 Interviews, discussions, debates, oral histories, and cultural video discourses exploring Malayalam literature, heritage, and regional thinkers.
 
+### How it works (`https://akamdigital.in/help`)
+Step-by-step guides with screenshots: creating an account, reading, saving and commenting, the e-magazine, communities, and submitting work as an author.
+
 ### 2.8 Membership & Pricing (`https://akamdigital.in/plans`)
 - **Free Reader Tier**: 15% preview of long-form articles, community access, and personal library saving.
 - **6-Month All-Access**: Complete access to every past and current Masika edition, full-text works, and video archives.
-- **Annual Literary Pass**: Unlimited access, priority event registration, and exclusive publishing discounts.
 - **100% Free Student Scholar Pass**: Available for enrolled students upon submitting academic identity verification.
 
 ---
