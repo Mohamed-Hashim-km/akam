@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 // Launch time: January 1, 2027 at 12:00 AM IST (+05:30)
-const COMING_SOON_ENABLED = false;
+const COMING_SOON_ENABLED = true;
 const LAUNCH_TARGET_MS = new Date("2027-01-01T00:00:00+05:30").getTime();
 const BYPASS_EMAILS = new Set([
   "developer.megamind@gmail.com",
