@@ -18,6 +18,7 @@ import {
   Calendar,
 } from "lucide-react";
 import { API_BASE_URL, apiFetch, formatAssetUrl } from "@/lib/config";
+import { isPrivateStudentId } from "@/components/StudentIdCard";
 
 export interface StudentApplicationData {
   fullName: string;
@@ -225,13 +226,13 @@ export const StudentVerificationModal: React.FC<StudentVerificationModalProps> =
 
     let uploadedUrl = idCardPreview;
 
-    // Upload ID card file to backend uploads/image endpoint
+    // Upload the ID card to private storage
     if (idCardFile) {
       try {
         const formData = new FormData();
         formData.append("file", idCardFile);
 
-        const uploadRes = await fetch(`${API_BASE_URL}/uploads/image`, {
+        const uploadRes = await fetch(`${API_BASE_URL}/uploads/student-id`, {
           method: "POST",
           body: formData,
         });
@@ -480,7 +481,14 @@ export const StudentVerificationModal: React.FC<StudentVerificationModalProps> =
                   </div>
                 )}
 
-                {existingApplication.idCardUrl && (
+                {isPrivateStudentId(existingApplication.idCardUrl) && (
+                  <div className="pt-2 border-t border-gray-200 flex justify-between items-center">
+                    <span className="text-gray-500">Student ID Card:</span>
+                    <span className="font-medium text-gray-900">Uploaded, visible only to editors</span>
+                  </div>
+                )}
+
+                {existingApplication.idCardUrl && !isPrivateStudentId(existingApplication.idCardUrl) && (
                   <div className="pt-2 border-t border-gray-200">
                     <span className="block text-gray-500 mb-1.5 font-medium">Uploaded Student ID Card:</span>
                     <div className="relative rounded-xl overflow-hidden border border-gray-300 max-h-48 bg-slate-900/5 flex items-center justify-center">
