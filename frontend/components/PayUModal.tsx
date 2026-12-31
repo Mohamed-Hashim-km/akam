@@ -37,6 +37,8 @@ export const PayUModal: React.FC<PayUModalProps> = ({
 }) => {
   const [status, setStatus] = useState<"launching" | "open" | "error">("launching");
   const [errorMsg, setErrorMsg] = useState("");
+  // Set once PayU has taken the money, so we never offer to charge again
+  const [paidTxn, setPaidTxn] = useState<string | null>(null);
   const launchedRef = useRef(false);
 
   useEffect(() => {
@@ -44,6 +46,7 @@ export const PayUModal: React.FC<PayUModalProps> = ({
       launchedRef.current = false;
       setStatus("launching");
       setErrorMsg("");
+      setPaidTxn(null);
       return;
     }
 
@@ -136,24 +139,33 @@ export const PayUModal: React.FC<PayUModalProps> = ({
                     body: JSON.stringify({ txnId: finalTxn }),
                   });
 
-                  if (activateRes.ok) {
-                    const data = await activateRes.json();
-                    const rawUser = localStorage.getItem("akam_user");
-                    if (rawUser) {
-                      const userObj = JSON.parse(rawUser);
-                      localStorage.setItem(
-                        "akam_user",
-                        JSON.stringify({
-                          ...userObj,
-                          subscriptionStatus: "ACTIVE",
-                          subscriptionEndDate: data.endDate ?? null,
-                          isStudent: false,
-                        }),
-                      );
-                    }
+                  if (!activateRes.ok) {
+                    const errData = await activateRes.json().catch(() => ({}));
+                    throw new Error(errData.message);
+                  }
+
+                  const data = await activateRes.json();
+                  const rawUser = localStorage.getItem("akam_user");
+                  if (rawUser) {
+                    const userObj = JSON.parse(rawUser);
+                    localStorage.setItem(
+                      "akam_user",
+                      JSON.stringify({
+                        ...userObj,
+                        subscriptionStatus: "ACTIVE",
+                        subscriptionEndDate: data.endDate ?? null,
+                        isStudent: false,
+                      }),
+                    );
                   }
                 } catch (err) {
-                  console.error("Failed to sync subscription status:", err);
+                  console.error("Failed to activate subscription:", err);
+                  setPaidTxn(finalTxn);
+                  setErrorMsg(
+                    `We could not activate your subscription yet. Please do not pay again. Contact support with reference ${finalTxn}.`,
+                  );
+                  setStatus("error");
+                  return;
                 }
 
                 if (typeof window !== "undefined") {
@@ -238,16 +250,18 @@ export const PayUModal: React.FC<PayUModalProps> = ({
         </div>
 
         <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => {
-              launchedRef.current = false;
-              setStatus("launching");
-            }}
-            className="w-full py-3 px-4 rounded-xl bg-[#22B573] hover:bg-[#1fa769] text-white font-bold text-xs sm:text-sm transition cursor-pointer"
-          >
-            Retry Opening PayU
-          </button>
+          {!paidTxn && (
+            <button
+              type="button"
+              onClick={() => {
+                launchedRef.current = false;
+                setStatus("launching");
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-[#22B573] hover:bg-[#1fa769] text-white font-bold text-xs sm:text-sm transition cursor-pointer"
+            >
+              Retry Opening PayU
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

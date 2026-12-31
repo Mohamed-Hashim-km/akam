@@ -7,8 +7,8 @@ import { MailService } from '../mail/mail.service.js';
 import { RevalidateService } from '../common/revalidate/revalidate.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { CreateEventDto } from './dto/create-event.dto.js';
-import { UpdateEventDto } from './dto/update-event.dto.js';
 import { RegisterEventDto } from './dto/register-event.dto.js';
+import { UpdateEventDto } from './dto/update-event.dto.js';
 import { EventType } from './events.types.js';
 
 export interface EventItem {
@@ -598,7 +598,37 @@ export class EventsService {
     return { subject, html };
   }
 
-  async registerForEvent(eventId: string, dto: any, userId?: string) {
+  /**
+   * Entry point for the public form. Payment fields sent by the browser are ignored:
+   * a paid ticket is only issued once PayU itself confirms the transaction.
+   */
+  async registerFromPublicForm(eventId: string, dto: RegisterEventDto, userId?: string) {
+    const event = await this.findOne(eventId);
+    const { name, email, phone, notes } = dto;
+
+    if (!event.isPaid || Number(event.price) <= 0) {
+      return this.registerForEvent(eventId, { name, email, phone, notes, paymentStatus: 'FREE' }, userId);
+    }
+
+    const txnId = dto.txnId?.trim();
+    if (!txnId) {
+      throw new BadRequestException('This is a paid event. Please complete the payment to register.');
+    }
+    const payment = await this.payUService.checkPaymentWithPayU(txnId);
+    if (!payment.paid) {
+      throw new BadRequestException(`PayU has not confirmed this payment (reference ${txnId})`);
+    }
+    await this.confirmPaidEventRegistration(txnId, payment.amount, event.id);
+
+    return {
+      success: true,
+      message: `Payment verified & registration confirmed for ${event.title}`,
+      registration: await this.getRegistrationByTxnOrId(txnId),
+    };
+  }
+
+  /** Internal: trusts dto.paymentStatus, so never pass it a request body directly */
+  private async registerForEvent(eventId: string, dto: any, userId?: string) {
     const event = await this.findOne(eventId);
     const regId = `reg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
 
@@ -777,7 +807,8 @@ export class EventsService {
     return payload;
   }
 
-  async confirmPaidEventRegistration(txnid: string, body?: any): Promise<boolean> {
+  /** Issue the ticket for a payment already confirmed by PayU. Throws if no matching order exists. */
+  async confirmPaidEventRegistration(txnid: string, paidAmount: number, eventId?: string): Promise<void> {
     this.logger.log(`[Event Payment] Confirming paid registration for txnid=${txnid}`);
 
     // 1. Search existing record by txnId
@@ -790,6 +821,7 @@ export class EventsService {
     );
 
     if (existing) {
+      this.assertPaymentMatches(existing, paidAmount, eventId);
       if (existing.paymentStatus !== 'COMPLETED') {
         await this.prisma.execute(
           `UPDATE "event_registration" SET "paymentStatus" = 'COMPLETED' WHERE id = $1`,
@@ -815,12 +847,13 @@ export class EventsService {
           this.logger.error(`[Event Payment] Email send error for ${existing.email}: ${err?.message}`);
         });
       }
-      return true;
+      return;
     }
 
     // 2. Check pending in-memory registration
     const pending = this.pendingEventRegistrations.get(txnid);
     if (pending) {
+      this.assertPaymentMatches(pending, paidAmount, eventId);
       this.logger.log(`[Event Payment] Creating registration from pending memory for txnid=${txnid}`);
       await this.registerForEvent(
         pending.eventId,
@@ -837,42 +870,24 @@ export class EventsService {
         pending.userId
       );
       this.pendingEventRegistrations.delete(txnid);
-      return true;
-    }
-
-    // 3. Fallback: Parse from PayU callback body
-    if (body) {
-      const email = String(body.email || '').trim().toLowerCase();
-      const firstname = String(body.firstname || 'Attendee').trim();
-      const phone = String(body.phone || '').trim();
-      const amount = Number(body.amount || 0);
-
-      // Find the paid event matching this price
-      const paidEvents = await this.prisma.query<EventItem>(
-        `SELECT * FROM "event" WHERE "isPaid" = true AND "isPublished" = true ORDER BY "updatedAt" DESC LIMIT 5`
-      );
-      const matchingEvent = paidEvents.find((e) => Math.abs(Number(e.price) - amount) < 0.01) || paidEvents[0];
-
-      if (matchingEvent && email) {
-        this.logger.log(`[Event Payment Fallback] Creating registration from callback body for event=${matchingEvent.id}, email=${email}`);
-        await this.registerForEvent(
-          matchingEvent.id,
-          {
-            name: firstname,
-            email,
-            phone: phone || undefined,
-            isPaid: true,
-            amount,
-            paymentStatus: 'COMPLETED',
-            txnId: txnid,
-          }
-        );
-        return true;
-      }
+      return;
     }
 
     this.logger.warn(`[Event Payment] No event found to confirm for txnid=${txnid}`);
-    return false;
+    throw new BadRequestException(`No event registration matches this payment (reference ${txnid})`);
+  }
+
+  private assertPaymentMatches(
+    order: { eventId: string; amount: number | string },
+    paidAmount: number,
+    eventId?: string,
+  ) {
+    if (eventId && order.eventId !== eventId) {
+      throw new BadRequestException('This payment belongs to a different event');
+    }
+    if (!(paidAmount >= Number(order.amount))) {
+      throw new BadRequestException('The amount paid does not match the ticket price');
+    }
   }
 
   async getRegistrationByTxnOrId(identifier: string) {
@@ -1097,6 +1112,6 @@ export class EventsService {
   }
 
   verifyPayUResponse(body: Record<string, any>) {
-    return this.payUService.verifyResponseHash(body);
+    return this.payUService.verifyCallback(body);
   }
 }

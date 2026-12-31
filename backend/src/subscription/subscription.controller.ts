@@ -82,9 +82,10 @@ export class SubscriptionController {
       email: user.email,
       name: user.name || undefined,
       phone: body.phone,
-      planType: body.planType || 'SIX_MONTH',
+      planType: 'SIX_MONTH',
       amount: serverAmount,
     });
+    await this.subscriptionService.createPaymentOrder(payload.params.txnid, user.id, serverAmount);
 
     return payload;
   }
@@ -115,9 +116,10 @@ export class SubscriptionController {
       email: user.email,
       name: user.name || undefined,
       phone: body.phone,
-      planType: body.planType || 'SIX_MONTH',
+      planType: 'SIX_MONTH',
       amount: serverAmount,
     });
+    await this.subscriptionService.createPaymentOrder(payload.txnid, user.id, serverAmount);
 
     return payload;
   }
@@ -134,7 +136,7 @@ export class SubscriptionController {
     const frontendUrl = this.payUService.getFrontendUrl();
 
     try {
-      const verification = this.payUService.verifyResponseHash(body);
+      const verification = await this.payUService.verifyCallback(body);
       const isEventTicket =
         verification.planType === 'EVENT_TICKET' ||
         verification.txnid.startsWith('EVT_') ||
@@ -151,18 +153,7 @@ export class SubscriptionController {
           );
         }
 
-        let resolvedUserId = verification.userId;
-        if ((!resolvedUserId || resolvedUserId.startsWith('guest_')) && body.email) {
-          const userRow = await this.prisma.queryOne<{ id: string }>(
-            `SELECT id FROM "user" WHERE LOWER(email) = LOWER($1) LIMIT 1`,
-            [String(body.email).trim()],
-          );
-          if (userRow) resolvedUserId = userRow.id;
-        }
-
-        if (resolvedUserId && !resolvedUserId.startsWith('guest_')) {
-          await this.subscriptionService.activate(resolvedUserId, verification.txnid);
-        }
+        await this.subscriptionService.activatePaidOrder(verification.txnid, Number(verification.amount));
 
         return res.redirect(
           302,
@@ -190,83 +181,6 @@ export class SubscriptionController {
       );
     }
   }
-
-  /**
-   * POST /api/subscription/payu/process-seamless
-   * Seamless in-app PayU payment processing (UPI / Card / Net Banking)
-   * Computes SHA-512 hash using Merchant Key (0OlbkD) and Salt, activates subscription in DB
-   * and returns full confirmation without leaving the website.
-   */
-  @Post('payu/process-seamless')
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(HttpStatus.OK)
-  async processSeamless(
-    @Request() req: any,
-    @Body() body: { paymentMethod?: string; upiId?: string; planType?: string; amount?: number },
-  ) {
-    await this.ensureSubscriptionEnabled();
-    const userId = req.user.id || req.user.sub;
-    const user = await this.prisma.queryOne<{ id: string; email: string; name: string | null }>(
-      `SELECT id, email, name FROM "user" WHERE id = $1`,
-      [userId],
-    );
-
-    if (!user) {
-      throw new BadRequestException('User not found');
-    }
-
-    // Always enforce server-side configured subscription price (ignore client-supplied amount)
-    const amountNum = await this.getAuthoritativePriceInr();
-    const planType = body.planType || 'SIX_MONTH';
-
-    // Generate genuine PayU payload & SHA-512 Hash with Key & Salt
-    const payload = this.payUService.createPaymentPayload({
-      userId: user.id,
-      email: user.email,
-      name: user.name || undefined,
-      planType,
-      amount: amountNum,
-    });
-
-    // Activate subscription in PostgreSQL DB
-    const sub = await this.subscriptionService.activate(userId, payload.params.txnid);
-
-    return {
-      success: true,
-      txnid: payload.params.txnid,
-      hash: payload.params.hash,
-      merchantKey: payload.params.key,
-      amount: payload.params.amount,
-      planType,
-      endDate: sub?.endDate,
-      status: 'SUCCESS',
-    };
-  }
-
-  /**
-   * POST /api/subscription/payu/verify-simulation
-   * For test environments to verify and activate testing flow
-   */
-  @Post('payu/verify-simulation')
-  @UseGuards(JwtAuthGuard)
-  @HttpCode(HttpStatus.OK)
-  async verifySimulation(
-    @Request() req: any,
-    @Body() body: { txnid?: string; planType?: string },
-  ) {
-    await this.ensureSubscriptionEnabled();
-    const userId = req.user.id || req.user.sub;
-    const txnid = body.txnid || `SIM-PAYU-${Date.now()}`;
-    const sub = await this.subscriptionService.activate(userId, txnid);
-    return {
-      success: true,
-      isActive: true,
-      endDate: sub?.endDate,
-      planType: body.planType || 'SIX_MONTH',
-      txnid,
-    };
-  }
-
 
   /** GET /api/subscription/me — current user's subscription status */
   @Get('me')
@@ -304,14 +218,22 @@ export class SubscriptionController {
     };
   }
 
-  /** POST /api/subscription/activate — called after successful payment */
+  /** POST /api/subscription/activate — called by the checkout after payment; confirmed with PayU first */
   @Post('activate')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async activate(@Request() req: any, @Body() body: { txnId?: string }) {
-    await this.ensureSubscriptionEnabled();
+    // Not gated on the subscription switch: someone who has already paid must still get access
     const userId = req.user.id || req.user.sub;
-    const sub = await this.subscriptionService.activate(userId, body.txnId || 'MANUAL');
+    const txnId = typeof body?.txnId === 'string' ? body.txnId.trim() : '';
+    if (!txnId) {
+      throw new BadRequestException('A payment transaction ID is required');
+    }
+    const payment = await this.payUService.checkPaymentWithPayU(txnId);
+    if (!payment.paid) {
+      throw new BadRequestException(`PayU has not confirmed this payment (reference ${txnId})`);
+    }
+    const sub = await this.subscriptionService.activatePaidOrder(txnId, payment.amount, userId);
     return {
       isActive: true,
       endDate: sub?.endDate,

@@ -87,6 +87,17 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
       `);
       await client.query(`CREATE INDEX IF NOT EXISTS idx_subscription_user ON subscription("userId");`);
       await client.query(`CREATE INDEX IF NOT EXISTS idx_subscription_status ON subscription(status);`);
+      // One row per subscription checkout: ties a PayU txn to its user, price and single use
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS payment_order (
+          "txnId"       TEXT PRIMARY KEY,
+          "userId"      TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+          amount        NUMERIC NOT NULL,
+          status        TEXT NOT NULL DEFAULT 'PENDING',
+          "createdAt"   TIMESTAMP NOT NULL DEFAULT now(),
+          "completedAt" TIMESTAMP
+        );
+      `);
       // Story free-read tracking table (per logged-in user per story)
       await client.query(`
         CREATE TABLE IF NOT EXISTS story_free_read (

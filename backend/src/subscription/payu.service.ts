@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 
@@ -46,18 +46,32 @@ export interface PayUVerificationResult {
   bankRefNum?: string;
 }
 
+export interface PayUPaymentCheck {
+  paid: boolean;
+  amount: number;
+}
+
 @Injectable()
 export class PayUService {
   private readonly logger = new Logger(PayUService.name);
 
   constructor(private readonly configService: ConfigService) {}
 
+  private getRequiredCredential(name: 'PAYU_MERCHANT_KEY' | 'PAYU_SALT'): string {
+    const value = this.configService.get<string>(name);
+    if (!value) {
+      this.logger.error(`${name} is not configured`);
+      throw new ServiceUnavailableException('Payments are not configured');
+    }
+    return value;
+  }
+
   getMerchantKey(): string {
-    return this.configService.get<string>('PAYU_MERCHANT_KEY') || '0OlbkD';
+    return this.getRequiredCredential('PAYU_MERCHANT_KEY');
   }
 
   getSalt(): string {
-    return this.configService.get<string>('PAYU_SALT') || '3Qx7VaYBOHRBdvqkXhGJ1a9wBxH2T71k';
+    return this.getRequiredCredential('PAYU_SALT');
   }
 
   getPaymentUrl(): string {
@@ -74,6 +88,62 @@ export class PayUService {
 
   getEnvironment(): string {
     return this.configService.get<string>('PAYU_ENV') || 'TEST';
+  }
+
+  /** Server-to-server endpoint used to confirm a transaction directly with PayU */
+  private getVerifyUrl(): string {
+    return this.getEnvironment() === 'PRODUCTION'
+      ? 'https://info.payu.in/merchant/postservice.php?form=2'
+      : 'https://test.payu.in/merchant/postservice.php?form=2';
+  }
+
+  /**
+   * Ask PayU whether a transaction was really paid. Never trust the browser for this.
+   * Throws 503 when PayU cannot be reached, so an outage is not mistaken for "unpaid".
+   */
+  async checkPaymentWithPayU(txnid: string, attempts = 3, delayMs = 1500): Promise<PayUPaymentCheck> {
+    const key = this.getMerchantKey();
+    const command = 'verify_payment';
+    const hash = crypto
+      .createHash('sha512')
+      .update(`${key}|${command}|${txnid}|${this.getSalt()}`)
+      .digest('hex');
+
+    let reachedPayU = false;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        const response = await fetch(this.getVerifyUrl(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ key, command, var1: txnid, hash }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = (await response.json()) as any;
+        if (!data || typeof data !== 'object') throw new Error('Unexpected response');
+        reachedPayU = true;
+
+        const details = data.transaction_details?.[txnid];
+        const status = String(details?.status || '').toLowerCase();
+        if (status === 'success') {
+          // PayU's docs are inconsistent on which field is the pre-discount amount; take the larger
+          const amounts = [details.amt, details.transaction_amount].map(Number).filter(Number.isFinite);
+          return { paid: true, amount: amounts.length ? Math.max(...amounts) : 0 };
+        }
+        if (status === 'failure') return { paid: false, amount: 0 };
+        this.logger.warn(`[PayU] txnid=${txnid} not settled yet (status=${status || 'unknown'})`);
+      } catch (err: any) {
+        this.logger.warn(`[PayU] verify_payment attempt ${attempt} failed for txnid=${txnid}: ${err.message}`);
+      }
+      if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+
+    if (!reachedPayU) {
+      throw new ServiceUnavailableException(
+        `Could not confirm the payment with PayU. Please contact support with reference ${txnid}`,
+      );
+    }
+    return { paid: false, amount: 0 };
   }
 
   private readonly pendingTxns = new Map<
@@ -227,6 +297,18 @@ export class PayUService {
   }
 
   /**
+   * Verify a callback by signature, falling back to asking PayU directly when a claimed
+   * success has a signature we cannot reproduce (e.g. offers or split payments).
+   */
+  async verifyCallback(body: Record<string, any>): Promise<PayUVerificationResult> {
+    const result = this.verifyResponseHash(body);
+    if (result.isValid || result.status !== 'success' || !result.txnid) return result;
+    const payment = await this.checkPaymentWithPayU(result.txnid, 1);
+    if (!payment.paid) return { ...result, errorMessage: 'Payment could not be verified' };
+    return { ...result, isValid: true, amount: payment.amount.toFixed(2) };
+  }
+
+  /**
    * Verify PayU callback reverse hash
    */
   verifyResponseHash(body: Record<string, any>): PayUVerificationResult {
@@ -292,14 +374,9 @@ export class PayUService {
       }
     }
 
-    const isSuccessStatus =
-      status === 'success' ||
-      String(body.unmappedstatus || '').toLowerCase() === 'captured';
-
-    // In production or test, if hash matches or if PayU posted success status with genuine mihpayid:
-    const isValid =
-      hashMatches ||
-      (isSuccessStatus && Boolean(body.mihpayid) && (body.key === key || this.getEnvironment() === 'TEST'));
+    // Only `status` is covered by the signature; unmappedstatus, mihpayid and key can be forged
+    const isSuccessStatus = status === 'success';
+    const isValid = hashMatches;
 
     this.logger.log(
       `[PayU] Reverse hash validation for txnid=${txnid}: hashMatches=${hashMatches}, isValid=${isValid}, status=${status}, mihpayid=${body.mihpayid}`,

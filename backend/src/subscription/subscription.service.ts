@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -75,11 +75,45 @@ export class SubscriptionService {
     return row?.active === true;
   }
 
-  /** Activate (or extend) a paid 6-month subscription */
-  async activate(userId: string, txnId: string): Promise<SubscriptionRow | null> {
+  /** Record a checkout before sending the user to PayU */
+  async createPaymentOrder(txnId: string, userId: string, amount: number): Promise<void> {
+    await this.prisma.execute(
+      `INSERT INTO payment_order ("txnId", "userId", amount) VALUES ($1, $2, $3)`,
+      [txnId, userId, amount],
+    );
+  }
+
+  /**
+   * Activate the 6-month pass for a payment that PayU has already confirmed.
+   * Each order activates once; repeat calls return the current subscription unchanged.
+   */
+  async activatePaidOrder(
+    txnId: string,
+    paidAmount: number,
+    expectedUserId?: string,
+  ): Promise<SubscriptionRow | null> {
+    const order = await this.prisma.queryOne<{ userId: string; amount: string }>(
+      `SELECT "userId", amount FROM payment_order WHERE "txnId" = $1`,
+      [txnId],
+    );
+    if (!order || (expectedUserId && order.userId !== expectedUserId)) {
+      throw new BadRequestException('No matching subscription order was found for this payment');
+    }
+    if (!(paidAmount >= Number(order.amount))) {
+      throw new BadRequestException('The amount paid does not match the subscription price');
+    }
+
+    const userId = order.userId;
+    // Claiming the order and granting the pass happen in one statement, so neither can happen alone
     const sub = await this.prisma.queryOne<SubscriptionRow>(
-      `INSERT INTO subscription (id, "userId", "planType", status, "startDate", "endDate", "isStudent", "txnId", "createdAt", "updatedAt")
-       VALUES (gen_random_uuid()::text, $1, 'SIX_MONTH', 'ACTIVE', now(), now() + interval '6 months', false, $2, now(), now())
+      `WITH claimed AS (
+         UPDATE payment_order SET status = 'COMPLETED', "completedAt" = now()
+         WHERE "txnId" = $1 AND status = 'PENDING'
+         RETURNING "userId"
+       )
+       INSERT INTO subscription (id, "userId", "planType", status, "startDate", "endDate", "isStudent", "txnId", "createdAt", "updatedAt")
+       SELECT gen_random_uuid()::text, "userId", 'SIX_MONTH', 'ACTIVE', now(), now() + interval '6 months', false, $1, now(), now()
+       FROM claimed
        ON CONFLICT ("userId") DO UPDATE
          SET status      = 'ACTIVE',
              "startDate" = now(),
@@ -88,8 +122,10 @@ export class SubscriptionService {
              "isStudent" = false,
              "updatedAt" = now()
        RETURNING *`,
-      [userId, txnId],
+      [txnId],
     );
+
+    if (!sub) return this.getByUserId(userId);
 
     if (sub) {
       const user = await this.prisma.queryOne<{ email: string; name: string | null }>(
