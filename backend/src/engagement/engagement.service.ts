@@ -6,12 +6,12 @@ import {
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 
+/** Public comment data. Never add the commenter's email here. */
 export interface CommentRow {
   id: string;
   storyId: string;
   userId: string;
-  userName: string | null;
-  userEmail: string;
+  userName: string;
   userAvatarUrl: string | null;
   content: string;
   createdAt: string;
@@ -142,8 +142,7 @@ export class EngagementService {
         s.title AS "storyTitle",
         s.slug AS "storySlug",
         u.id AS "userId",
-        u.name AS "userName",
-        u.email AS "userEmail",
+        COALESCE(NULLIF(TRIM(u.name), ''), 'Reader') AS "userName",
         u."avatarUrl" AS "userAvatarUrl"
       FROM story_comment c
       JOIN story s ON s.id = c."storyId"
@@ -244,7 +243,7 @@ export class EngagementService {
     return this.prisma.query<CommentRow>(
       `SELECT
          c.id, c."storyId", c."userId", c.content, c."createdAt", c."updatedAt",
-         u.name AS "userName", u.email AS "userEmail", u."avatarUrl" AS "userAvatarUrl"
+         COALESCE(NULLIF(TRIM(u.name), ''), 'Reader') AS "userName", u."avatarUrl" AS "userAvatarUrl"
        FROM story_comment c
        JOIN "user" u ON u.id = c."userId"
        WHERE c."storyId" = $1
@@ -274,7 +273,7 @@ export class EngagementService {
     const fullComment = await this.prisma.queryOne<CommentRow>(
       `SELECT
          c.id, c."storyId", c."userId", c.content, c."createdAt", c."updatedAt",
-         u.name AS "userName", u.email AS "userEmail", u."avatarUrl" AS "userAvatarUrl"
+         COALESCE(NULLIF(TRIM(u.name), ''), 'Reader') AS "userName", u."avatarUrl" AS "userAvatarUrl"
        FROM story_comment c
        JOIN "user" u ON u.id = c."userId"
        WHERE c.id = $1`,

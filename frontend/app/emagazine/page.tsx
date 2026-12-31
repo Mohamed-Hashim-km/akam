@@ -72,7 +72,7 @@ async function getMasikaPageData() {
       const raw = json.data ? json.data : (Array.isArray(json) ? json : []);
       featuredArtists = raw.map((u: any, idx: number) => ({
         id: u.id || `author-${idx}`,
-        name: u.name || u.email?.split("@")[0] || "Featured Author",
+        name: u.name || "Featured Author",
         bio: u.bio || `${u.role || "Author"} at Akam Journal`,
         imageSrc: u.avatarUrl || null,
         imageAlt: u.name || "Featured Author Avatar",

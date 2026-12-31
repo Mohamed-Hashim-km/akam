@@ -21,6 +21,13 @@ export type UserRow = {
   createdAt?: string;
 };
 
+/** Author details that anyone may see. Never add email, phone or moderation fields here. */
+export type PublicAuthorRow = Pick<
+  UserRow,
+  'id' | 'name' | 'bio' | 'avatarUrl' | 'role' | 'isFeatured' | 'sortOrder' | 'createdAt'
+>;
+const PUBLIC_AUTHOR_FIELDS = `id, name, bio, "avatarUrl", role, "isFeatured", "sortOrder", "createdAt"`;
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -218,8 +225,8 @@ export class UsersService {
     );
     const total = parseInt(countRow?.count ?? '0', 10);
 
-    const data = await this.prisma.query<UserRow>(
-      `SELECT id, email, name, bio, "avatarUrl", role, "isFeatured", "sortOrder", "isShadowBanned", "createdAt"
+    const data = await this.prisma.query<PublicAuthorRow>(
+      `SELECT ${PUBLIC_AUTHOR_FIELDS}
        FROM "user"
        WHERE "isFeatured" = true AND ("isShadowBanned" IS NOT TRUE)
        ORDER BY CASE WHEN "sortOrder" > 0 THEN 0 ELSE 1 END ASC, "sortOrder" ASC, "updatedAt" DESC
@@ -252,8 +259,8 @@ export class UsersService {
     );
     const total = parseInt(countRow?.count ?? '0', 10);
 
-    const data = await this.prisma.query<UserRow>(
-      `SELECT id, email, name, bio, "avatarUrl", role, "isFeatured", "sortOrder", "isShadowBanned", "createdAt"
+    const data = await this.prisma.query<PublicAuthorRow>(
+      `SELECT ${PUBLIC_AUTHOR_FIELDS}
        FROM "user"
        WHERE role = 'AUTHOR'::"Role" AND ("isShadowBanned" IS NOT TRUE)
        ORDER BY CASE WHEN "sortOrder" > 0 THEN 0 ELSE 1 END ASC, "sortOrder" ASC, "createdAt" DESC
