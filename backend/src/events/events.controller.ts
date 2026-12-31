@@ -62,11 +62,11 @@ export class EventsController {
     const frontendUrl = this.eventsService.getFrontendUrl();
 
     try {
-      const verification = this.eventsService.verifyPayUResponse(body);
+      const verification = await this.eventsService.verifyPayUResponse(body);
 
       if (verification.isValid && verification.status === 'success') {
         // Automatically confirm event registration and dispatch email!
-        await this.eventsService.confirmPaidEventRegistration(verification.txnid, body);
+        await this.eventsService.confirmPaidEventRegistration(verification.txnid, Number(verification.amount));
 
         return res.redirect(
           302,
@@ -114,6 +114,6 @@ export class EventsController {
   @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Register for an event or workshop' })
   register(@Param('id') id: string, @Body() dto: RegisterEventDto, @Req() req: any) {
-    return this.eventsService.registerForEvent(id, dto, req.user?.id);
+    return this.eventsService.registerFromPublicForm(id, dto, req.user?.id);
   }
 }
