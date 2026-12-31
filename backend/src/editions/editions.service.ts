@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Optional, Logger } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { SubscriptionService } from '../subscription/subscription.service.js';
@@ -8,8 +8,28 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { CreateEditionDto } from './dto/create-edition.dto.js';
 import { UpdateEditionDto } from './dto/update-edition.dto.js';
 import { randomUUID } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import { Readable } from 'stream';
 import type { Request, Response } from 'express';
+
+interface SeedManifestItem {
+  sourceFile?: string;
+  title: string;
+  slug: string;
+  pdfFile: string;
+  coverFile: string;
+  pageCount?: number;
+  originalSizeBytes?: number;
+  compressedSizeBytes?: number;
+  isSpread?: boolean;
+  sortOrder?: number;
+}
+
+interface SeedManifest {
+  items: SeedManifestItem[];
+  skipped?: Array<{ sourceFile: string; reason: string }>;
+}
 
 @Injectable()
 export class EditionsService {
@@ -324,5 +344,169 @@ export class EditionsService {
     });
 
     return { message: 'Edition deleted successfully', id };
+  }
+
+  private resolveSeedDir(): string | null {
+    const explicit = process.env.EDITIONS_SEED_DIR?.trim();
+    const candidates = explicit
+      ? [explicit]
+      : [
+          path.resolve(process.cwd(), '../prepared-editions'),
+          path.resolve(process.cwd(), 'prepared-editions'),
+        ];
+
+    for (const dir of candidates) {
+      const manifestPath = path.join(dir, 'manifest.json');
+      if (fs.existsSync(manifestPath)) {
+        return dir;
+      }
+    }
+    return null;
+  }
+
+  private safePathInside(root: string, relativePath: string): string | null {
+    const resolvedRoot = path.resolve(root);
+    const resolvedTarget = path.resolve(resolvedRoot, relativePath);
+    return resolvedTarget.startsWith(resolvedRoot + path.sep) ? resolvedTarget : null;
+  }
+
+  private async loadSeedManifest(): Promise<{ seedDir: string; manifest: SeedManifest } | null> {
+    const seedDir = this.resolveSeedDir();
+    if (!seedDir) return null;
+    const raw = await fs.promises.readFile(path.join(seedDir, 'manifest.json'), 'utf-8');
+    const parsed = JSON.parse(raw) as SeedManifest;
+    if (!parsed || !Array.isArray(parsed.items)) {
+      throw new BadRequestException('Invalid prepared-editions/manifest.json format.');
+    }
+    return { seedDir, manifest: parsed };
+  }
+
+  async getSeedStatus() {
+    const loaded = await this.loadSeedManifest();
+    if (!loaded) {
+      return {
+        available: false,
+        message: 'No prepared-editions/manifest.json found on the server.',
+        total: 0,
+        seeded: 0,
+        pending: 0,
+        skipped: [],
+        items: [],
+      };
+    }
+
+    const existingRows = await this.prisma.query<{ title: string }>(`SELECT "title" FROM "edition"`);
+    const existingTitles = new Set(existingRows.map((r) => (r.title || '').trim().toLowerCase()));
+
+    const items = loaded.manifest.items.map((item) => ({
+      slug: item.slug,
+      title: item.title,
+      pageCount: item.pageCount ?? null,
+      compressedSizeBytes: item.compressedSizeBytes ?? null,
+      sortOrder: item.sortOrder ?? 100,
+      alreadySeeded: existingTitles.has(item.title.trim().toLowerCase()),
+    }));
+
+    const seeded = items.filter((i) => i.alreadySeeded).length;
+    return {
+      available: true,
+      total: items.length,
+      seeded,
+      pending: items.length - seeded,
+      skipped: loaded.manifest.skipped ?? [],
+      items,
+    };
+  }
+
+  async seedEditionItem(slug: string, actorId?: string) {
+    const loaded = await this.loadSeedManifest();
+    if (!loaded) {
+      throw new NotFoundException('No prepared-editions/manifest.json found on the server.');
+    }
+
+    const item = loaded.manifest.items.find((entry) => entry.slug === slug);
+    if (!item) {
+      throw new NotFoundException(`Seed edition "${slug}" not found in manifest.`);
+    }
+
+    const existing = await this.prisma.queryOne<{ id: string; title: string }>(
+      `SELECT "id", "title" FROM "edition" WHERE LOWER(TRIM("title")) = LOWER(TRIM($1)) LIMIT 1`,
+      [item.title],
+    );
+    if (existing) {
+      return { status: 'skipped', slug: item.slug, title: item.title, reason: 'Already exists' };
+    }
+
+    const pdfPath = this.safePathInside(loaded.seedDir, item.pdfFile);
+    const coverPath = this.safePathInside(loaded.seedDir, item.coverFile);
+    if (!pdfPath || !coverPath || !fs.existsSync(pdfPath) || !fs.existsSync(coverPath)) {
+      throw new NotFoundException(`Seed assets missing for "${item.title}".`);
+    }
+
+    const [pdfBuffer, coverBuffer] = await Promise.all([
+      fs.promises.readFile(pdfPath),
+      fs.promises.readFile(coverPath),
+    ]);
+
+    const coverExt = path.extname(coverPath).toLowerCase();
+    const coverMime =
+      coverExt === '.png' ? 'image/png' : coverExt === '.webp' ? 'image/webp' : 'image/jpeg';
+
+    const pdfMulter = {
+      fieldname: 'file',
+      originalname: path.basename(pdfPath),
+      encoding: '7bit',
+      mimetype: 'application/pdf',
+      buffer: pdfBuffer,
+      size: pdfBuffer.length,
+    } as Express.Multer.File;
+
+    const coverMulter = {
+      fieldname: 'file',
+      originalname: path.basename(coverPath),
+      encoding: '7bit',
+      mimetype: coverMime,
+      buffer: coverBuffer,
+      size: coverBuffer.length,
+    } as Express.Multer.File;
+
+    let uploadedCoverUrl: string | null = null;
+    let uploadedPdfUrl: string | null = null;
+    try {
+      uploadedCoverUrl = await this.uploadsService.uploadFile(coverMulter, 'covers', item.slug);
+      uploadedPdfUrl = await this.uploadsService.uploadPdf(pdfMulter, item.slug);
+
+      const id = randomUUID();
+      const sortOrder = item.sortOrder ?? 100;
+      const result = await this.prisma.queryOne<any>(
+        `
+        INSERT INTO "edition" ("id", "title", "pdfUrl", "coverImage", "isPublished", "sortOrder", "createdAt", "updatedAt")
+        VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+        RETURNING *
+        `,
+        [id, item.title, uploadedPdfUrl, uploadedCoverUrl, true, sortOrder],
+      );
+
+      if (result) {
+        await this.notificationsService.recordEditorialAuditLog({
+          userId: actorId ?? null,
+          type: 'EDITION_CREATED',
+          category: 'APPROVALS',
+          message: `Seeded magazine issue: "${result.title}"`,
+          entityId: result.id,
+          entityType: 'EDITION',
+        });
+      }
+
+      return { status: 'created', slug: item.slug, title: item.title, edition: result };
+    } catch (err) {
+      if (uploadedPdfUrl) {
+        this.uploadsService.deleteFileByUrl(uploadedPdfUrl, { allowPrivate: true });
+      }
+      if (uploadedCoverUrl) {
+        this.uploadsService.deleteFileByUrl(uploadedCoverUrl);
+      }
+      throw err;
+    }
   }
 }
