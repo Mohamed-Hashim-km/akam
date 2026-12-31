@@ -75,23 +75,6 @@ export class UploadsController {
     return { url };
   }
 
-  @Post('edition-cover')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('EDITOR', 'ADMIN')
-  @HttpCode(HttpStatus.OK)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Upload a magazine edition cover image into uploads/covers folder' })
-  @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file'))
-  async uploadEditionCover(@UploadedFile() file: Express.Multer.File) {
-    const url = await this.uploadsService.uploadFile(
-      file,
-      'covers',
-      `edition-cover-${Date.now()}`,
-    );
-    return { url };
-  }
-
   @Post('book-cover')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('EDITOR', 'ADMIN')
