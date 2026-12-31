@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, Optional, Logger } from '@nestjs/common'
 import { PrismaService } from '../common/prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { SubscriptionService } from '../subscription/subscription.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { RevalidateService } from '../common/revalidate/revalidate.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { CreateEditionDto } from './dto/create-edition.dto.js';
@@ -22,9 +23,13 @@ export class EditionsService {
     private readonly revalidateService: RevalidateService,
     private readonly notificationsService: NotificationsService,
     @Optional() private readonly subscriptionService?: SubscriptionService,
+    @Optional() private readonly settingsService?: SettingsService,
   ) {}
 
   async checkUserHasSubscription(userId?: string, userRole?: string): Promise<boolean> {
+    if (this.settingsService && !(await this.settingsService.isSubscriptionEnabled())) {
+      return true;
+    }
     const roleUpper = (userRole || '').toUpperCase();
     if (['ADMIN', 'EDITOR', 'EDITORIAL', 'CHIEF_EDITOR', 'STAFF_EDITOR'].includes(roleUpper)) {
       return true;

@@ -29,7 +29,7 @@ export default function MasikaClient({
   const [flipbookOpen, setFlipbookOpen] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
 
-  const { isSubscribed, refreshSubscription } = useSubscription();
+  const { isSubscribed, subscriptionEnabled, refreshSubscription } = useSubscription();
 
   const fetchLatest = useCallback(async () => {
     try {
@@ -88,8 +88,8 @@ export default function MasikaClient({
       {/* Featured Artist Section */}
       <FeaturedArtist artists={initialFeaturedArtists} />
 
-      {/* About Digital Edition & Pricing Section */}
-      <AboutDigitalEdition />
+      {/* About Digital Edition & Pricing Section (hidden while subscriptions are disabled) */}
+      {subscriptionEnabled && <AboutDigitalEdition />}
 
       {/* Subscription Gate Modal (non-subscribers) */}
       <SubscriptionGateModal

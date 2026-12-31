@@ -229,6 +229,21 @@ export class SubscriptionService {
       FROM subscription
     `);
     const paidCount = parseInt(stats?.paid ?? '0', 10);
+    let priceInr = 1;
+    try {
+      const settingRow = await this.prisma.queryOne<{ value: any }>(
+        `SELECT value FROM site_setting WHERE key = 'subscription_settings' LIMIT 1`,
+      );
+      if (settingRow?.value) {
+        const val = typeof settingRow.value === 'string' ? JSON.parse(settingRow.value) : settingRow.value;
+        const parsed = Number(val?.priceInr);
+        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 100000) {
+          priceInr = Math.round(parsed);
+        }
+      }
+    } catch {
+      // Fallback to default ₹1
+    }
     return {
       total: parseInt(stats?.total ?? '0', 10),
       active: parseInt(stats?.active ?? '0', 10),
@@ -236,7 +251,8 @@ export class SubscriptionService {
       student: parseInt(stats?.student ?? '0', 10),
       cancelled: parseInt(stats?.cancelled ?? '0', 10),
       expired: parseInt(stats?.expired ?? '0', 10),
-      estimatedRevenue: paidCount * 1,
+      priceInr,
+      estimatedRevenue: paidCount * priceInr,
     };
   }
 
