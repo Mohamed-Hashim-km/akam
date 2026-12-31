@@ -635,6 +635,8 @@ function EditorialDashboardContent() {
 
   // Author Story Creation Studio Modal State
   const [authorStoryStudioOpen, setAuthorStoryStudioOpen] = useState(false);
+  const [editingCatalogStory, setEditingCatalogStory] = useState<any | null>(null);
+  const [loadingEditStoryId, setLoadingEditStoryId] = useState<string | null>(null);
   const [storyAuthorTarget, setStoryAuthorTarget] = useState<RosterUser | null>(null);
   const [storyStudioTitle, setStoryStudioTitle] = useState("");
   const [storyStudioDescription, setStoryStudioDescription] = useState("");
@@ -663,6 +665,7 @@ function EditorialDashboardContent() {
   const [addSubmissionPaintingImages, setAddSubmissionPaintingImages] = useState<Array<{ id: string; file?: File; url?: string; previewUrl: string; name: string }>>([]);
   const [addSubmissionPaintingCoverFile, setAddSubmissionPaintingCoverFile] = useState<File | null>(null);
   const [addSubmissionPaintingCoverPreview, setAddSubmissionPaintingCoverPreview] = useState<string | null>(null);
+  const [addSubmissionPaintingCoverRawUrl, setAddSubmissionPaintingCoverRawUrl] = useState<string | null>(null);
   const [savingAddSubmission, setSavingAddSubmission] = useState(false);
   const [addSubmissionError, setAddSubmissionError] = useState<string | null>(null);
   const [addSubmissionSuccess, setAddSubmissionSuccess] = useState<string | null>(null);
@@ -2493,6 +2496,112 @@ function EditorialDashboardContent() {
     setTimeout(updateActiveFormats, 10);
   };
 
+  useEffect(() => {
+    if (authorStoryStudioOpen && authorEditorRef.current) {
+      authorEditorRef.current.innerHTML = storyStudioContent;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authorStoryStudioOpen]);
+
+  const handleOpenEditCatalogWork = async (storyItem: any) => {
+    setLoadingEditStoryId(storyItem.id);
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/stories/${storyItem.id}`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.message || "Failed to load work details for editing");
+      }
+      const full = await res.json();
+      const targetAuthor: RosterUser = {
+        id: full.authorId || storyItem.authorId,
+        name: full.authorName || storyItem.authorName || null,
+        email: full.authorEmail || storyItem.authorEmail || "",
+        role: "AUTHOR",
+        bio: full.authorBio || null,
+        avatarUrl: full.authorAvatarUrl || null,
+        isFeatured: false,
+        sortOrder: 0,
+        createdAt: full.createdAt || storyItem.createdAt || "",
+      };
+      const workType = String(full.submissionType || storyItem.submissionType || "STORY").toUpperCase();
+      setEditingCatalogStory(full);
+
+      if (workType === "STORY") {
+        const html = convertMarkdownToHtml(full.content || "");
+        setStoryAuthorTarget(targetAuthor);
+        setStoryStudioTitle(full.title || "");
+        setStoryStudioDescription(full.description || "");
+        setStoryStudioCategory(full.category || "Fiction");
+        setStoryStudioContent(html);
+        setStoryStudioCoverFile(null);
+        setStoryStudioCoverPreview(full.coverImageUrl ? formatAssetUrl(full.coverImageUrl) : null);
+        setStoryStudioActiveTab("write");
+        setAuthorStoryStudioOpen(true);
+      } else if (workType === "PAINTING") {
+        resetAddSubmissionPaintingState();
+        const galleryItems: Array<{ id: string; file?: File; url?: string; previewUrl: string; name: string }> = [];
+        const mdImgRegex = /!\[(.*?)\]\((.*?)\)/g;
+        let match: RegExpExecArray | null;
+        let idx = 0;
+        while ((match = mdImgRegex.exec(full.content || "")) !== null) {
+          const rawUrl = (match[2] || "").trim();
+          if (rawUrl) {
+            galleryItems.push({
+              id: `edit_paint_${Date.now()}_${idx}`,
+              url: rawUrl,
+              previewUrl: formatAssetUrl(rawUrl),
+              name: (match[1] || "").trim() || `Artwork ${idx + 1}`,
+            });
+            idx++;
+          }
+        }
+        if (galleryItems.length === 0 && full.mediaUrl) {
+          galleryItems.push({
+            id: `edit_paint_${Date.now()}_0`,
+            url: full.mediaUrl,
+            previewUrl: formatAssetUrl(full.mediaUrl),
+            name: full.title || "Artwork 1",
+          });
+        }
+        setAddSubmissionAuthorTarget(targetAuthor);
+        setAddSubmissionType("PAINTING");
+        setAddSubmissionTitle(full.title || "");
+        setAddSubmissionDescription(full.description || "");
+        setAddSubmissionPaintingImages(galleryItems);
+        const firstUrl = galleryItems[0]?.url || "";
+        if (full.coverImageUrl && full.coverImageUrl !== firstUrl) {
+          setAddSubmissionPaintingCoverRawUrl(full.coverImageUrl);
+          setAddSubmissionPaintingCoverPreview(formatAssetUrl(full.coverImageUrl));
+        } else {
+          setAddSubmissionPaintingCoverRawUrl(null);
+          setAddSubmissionPaintingCoverPreview(null);
+        }
+        setAddSubmissionError(null);
+        setAddSubmissionModalOpen(true);
+      } else {
+        resetAddSubmissionPaintingState();
+        setAddSubmissionAuthorTarget(targetAuthor);
+        setAddSubmissionType("VIDEO");
+        setAddSubmissionTitle(full.title || "");
+        setAddSubmissionDescription(full.description || "");
+        setAddSubmissionVideoUrl(full.mediaUrl || "");
+        setAddSubmissionVideoDuration(null);
+        setAddSubmissionVideoDurationSeconds(null);
+        setAddSubmissionVideoDurationError(null);
+        setCheckingAddSubmissionVideoDuration(false);
+        setAddSubmissionPaintingFile(null);
+        setAddSubmissionPaintingPreview(full.coverImageUrl ? formatAssetUrl(full.coverImageUrl) : null);
+        setAddSubmissionError(null);
+        setAddSubmissionModalOpen(true);
+      }
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || "Failed to load work for editing");
+    } finally {
+      setLoadingEditStoryId(null);
+    }
+  };
+
   const handleAuthorStorySubmit = async (publishDirectly: boolean) => {
     if (!storyAuthorTarget) return;
 
@@ -2506,22 +2615,35 @@ function EditorialDashboardContent() {
 
     setSavingAuthorStory(true);
     try {
-      const res = await apiFetch(`${API_BASE_URL}/stories`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: storyStudioTitle.trim(),
-          description: storyStudioDescription.trim() || undefined,
-          content: markdownContent,
-          category: storyStudioCategory,
-          authorId: storyAuthorTarget.id,
-          status: publishDirectly ? "APPROVED" : "DRAFT",
-        }),
-      });
+      const isEditing = Boolean(editingCatalogStory);
+      const res = await apiFetch(
+        isEditing ? `${API_BASE_URL}/stories/${editingCatalogStory.id}` : `${API_BASE_URL}/stories`,
+        {
+          method: isEditing ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isEditing
+              ? {
+                  title: storyStudioTitle.trim(),
+                  description: storyStudioDescription.trim(),
+                  content: markdownContent,
+                  category: storyStudioCategory,
+                }
+              : {
+                  title: storyStudioTitle.trim(),
+                  description: storyStudioDescription.trim() || undefined,
+                  content: markdownContent,
+                  category: storyStudioCategory,
+                  authorId: storyAuthorTarget.id,
+                  status: publishDirectly ? "APPROVED" : "DRAFT",
+                },
+          ),
+        },
+      );
 
       if (!res.ok) {
         const errData = await res.json();
-        throw new Error(errData.message || "Failed to create article");
+        throw new Error(errData.message || (isEditing ? "Failed to update article" : "Failed to create article"));
       }
 
       const story = await res.json();
@@ -2535,7 +2657,10 @@ function EditorialDashboardContent() {
         });
       }
 
-      if (publishDirectly) {
+      if (isEditing) {
+        setFeedbackMessage(`Article '${storyStudioTitle.trim()}' updated!`);
+        fetch("/api/revalidate?path=/").catch(() => {});
+      } else if (publishDirectly) {
         setFeedbackMessage(`Article '${storyStudioTitle}' created & published for ${storyAuthorTarget.name || storyAuthorTarget.email}!`);
         fetch("/api/revalidate?path=/").catch(() => {});
       } else {
@@ -2543,6 +2668,7 @@ function EditorialDashboardContent() {
       }
 
       setAuthorStoryStudioOpen(false);
+      setEditingCatalogStory(null);
       setStoryStudioTitle("");
       setStoryStudioDescription("");
       setStoryStudioContent("");
@@ -2552,7 +2678,7 @@ function EditorialDashboardContent() {
       setTimeout(() => setFeedbackMessage(null), 3500);
     } catch (err: any) {
       console.error(err);
-      alert(err.message || "Error creating article for author");
+      alert(err.message || (editingCatalogStory ? "Error updating article" : "Error creating article for author"));
     } finally {
       setSavingAuthorStory(false);
     }
@@ -2646,6 +2772,7 @@ function EditorialDashboardContent() {
       return null;
     });
     setAddSubmissionPaintingCoverFile(null);
+    setAddSubmissionPaintingCoverRawUrl(null);
     if (addSubmissionPaintingGalleryRef.current) addSubmissionPaintingGalleryRef.current.value = "";
     if (addSubmissionPaintingCoverRef.current) addSubmissionPaintingCoverRef.current.value = "";
   };
@@ -2731,13 +2858,18 @@ function EditorialDashboardContent() {
         setAddSubmissionError("Only YouTube video URLs are accepted (must be under 30 minutes).");
         return;
       }
-      if (checkingAddSubmissionVideoDuration) {
-        setAddSubmissionError("Please wait while we verify video duration...");
-        return;
-      }
-      if (addSubmissionVideoDurationError) {
-        setAddSubmissionError(addSubmissionVideoDurationError);
-        return;
+      const isUnchangedEditVideoUrl =
+        Boolean(editingCatalogStory) &&
+        clean === String(editingCatalogStory?.mediaUrl || "").trim();
+      if (!isUnchangedEditVideoUrl) {
+        if (checkingAddSubmissionVideoDuration) {
+          setAddSubmissionError("Please wait while we verify video duration...");
+          return;
+        }
+        if (addSubmissionVideoDurationError) {
+          setAddSubmissionError(addSubmissionVideoDurationError);
+          return;
+        }
       }
       if (addSubmissionVideoDurationSeconds !== null && addSubmissionVideoDurationSeconds > 1800) {
         setAddSubmissionError("This video exceeds 30 minutes. Only YouTube videos under 30 minutes are accepted.");
@@ -2793,7 +2925,7 @@ function EditorialDashboardContent() {
             return uploadData.url;
           });
         } else if (addSubmissionPaintingCoverPreview && !addSubmissionPaintingCoverPreview.startsWith("blob:")) {
-          dedicatedCoverUrl = addSubmissionPaintingCoverPreview;
+          dedicatedCoverUrl = addSubmissionPaintingCoverRawUrl || addSubmissionPaintingCoverPreview;
         }
 
         resolvedPrimaryMediaUrl = uploadedGallery[0]?.url;
@@ -2806,38 +2938,68 @@ function EditorialDashboardContent() {
           .join("\n\n");
       }
 
-      const res = await apiFetch(`${API_BASE_URL}/stories`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: addSubmissionTitle.trim(),
-          description: addSubmissionDescription.trim(),
-          content: addSubmissionType === "PAINTING" ? paintingMarkdownContent : addSubmissionDescription.trim(),
-          category: addSubmissionType === "STORY" ? (addSubmissionCategory || "General") : undefined,
-          authorId: addSubmissionAuthorTarget.id,
-          submissionType: addSubmissionType,
-          mediaUrl:
-            addSubmissionType === "VIDEO"
-              ? addSubmissionVideoUrl.trim()
-              : addSubmissionType === "PAINTING"
-              ? resolvedPrimaryMediaUrl
-              : undefined,
-          coverImageUrl: addSubmissionType === "PAINTING" ? resolvedCoverImageUrl : undefined,
-          status: publishDirectly ? "APPROVED" : "DRAFT",
-        }),
-      });
+      const isEditing = Boolean(editingCatalogStory);
+      const videoCoverCleared =
+        isEditing &&
+        addSubmissionType === "VIDEO" &&
+        !addSubmissionPaintingFile &&
+        !addSubmissionPaintingPreview &&
+        Boolean(editingCatalogStory?.coverImageUrl);
+      const res = await apiFetch(
+        isEditing ? `${API_BASE_URL}/stories/${editingCatalogStory.id}` : `${API_BASE_URL}/stories`,
+        {
+          method: isEditing ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isEditing
+              ? {
+                  title: addSubmissionTitle.trim(),
+                  description: addSubmissionDescription.trim(),
+                  content: addSubmissionType === "PAINTING" ? paintingMarkdownContent : addSubmissionDescription.trim(),
+                  submissionType: addSubmissionType,
+                  mediaUrl:
+                    addSubmissionType === "VIDEO"
+                      ? addSubmissionVideoUrl.trim()
+                      : addSubmissionType === "PAINTING"
+                      ? resolvedPrimaryMediaUrl
+                      : undefined,
+                  ...(addSubmissionType === "PAINTING"
+                    ? { coverImageUrl: resolvedCoverImageUrl }
+                    : videoCoverCleared
+                    ? { coverImageUrl: "" }
+                    : {}),
+                }
+              : {
+                  title: addSubmissionTitle.trim(),
+                  description: addSubmissionDescription.trim(),
+                  content: addSubmissionType === "PAINTING" ? paintingMarkdownContent : addSubmissionDescription.trim(),
+                  category: addSubmissionType === "STORY" ? (addSubmissionCategory || "General") : undefined,
+                  authorId: addSubmissionAuthorTarget.id,
+                  submissionType: addSubmissionType,
+                  mediaUrl:
+                    addSubmissionType === "VIDEO"
+                      ? addSubmissionVideoUrl.trim()
+                      : addSubmissionType === "PAINTING"
+                      ? resolvedPrimaryMediaUrl
+                      : undefined,
+                  coverImageUrl: addSubmissionType === "PAINTING" ? resolvedCoverImageUrl : undefined,
+                  status: publishDirectly ? "APPROVED" : "DRAFT",
+                },
+          ),
+        },
+      );
 
       if (!res.ok) {
         const errData = await res.json();
-        throw new Error(errData.message || `Failed to create ${addSubmissionType.toLowerCase()}`);
+        throw new Error(errData.message || `Failed to ${isEditing ? "update" : "create"} ${addSubmissionType.toLowerCase()}`);
       }
 
-      const created = await res.json();
+      const savedRecord = await res.json();
 
       if (addSubmissionType === "VIDEO" && addSubmissionPaintingFile) {
         const formData = new FormData();
         formData.append("file", addSubmissionPaintingFile);
-        await apiFetch(`${API_BASE_URL}/stories/${created.id}/cover`, {
+        await apiFetch(`${API_BASE_URL}/stories/${savedRecord.id}/cover`, {
           method: "POST",
           body: formData,
         });
@@ -2845,7 +3007,10 @@ function EditorialDashboardContent() {
 
       const typeName = addSubmissionType === "PAINTING" ? "Visual Arts" : "Video";
       const targetName = addSubmissionAuthorTarget.name || addSubmissionAuthorTarget.email;
-      if (publishDirectly) {
+      if (isEditing) {
+        setFeedbackMessage(`${typeName} '${addSubmissionTitle.trim()}' updated!`);
+        fetch("/api/revalidate?path=/").catch(() => {});
+      } else if (publishDirectly) {
         setFeedbackMessage(`${typeName} '${addSubmissionTitle}' created & published for ${targetName}!`);
         fetch("/api/revalidate?path=/").catch(() => {});
       } else {
@@ -2853,6 +3018,7 @@ function EditorialDashboardContent() {
       }
 
       setAddSubmissionModalOpen(false);
+      setEditingCatalogStory(null);
       setAddSubmissionTitle("");
       setAddSubmissionDescription("");
       setAddSubmissionVideoUrl("");
@@ -5407,6 +5573,16 @@ function EditorialDashboardContent() {
                       >
                         View
                       </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={loadingEditStoryId === s.id}
+                        onClick={() => handleOpenEditCatalogWork(s)}
+                        className="flex-1 justify-center text-xs py-2 text-blue-700 border-blue-300 hover:bg-blue-50 font-semibold cursor-pointer"
+                      >
+                        {loadingEditStoryId === s.id ? "..." : "Edit"}
+                      </Button>
                       {s.status === "UNPUBLISHED" ? (
                         <Button
                           type="button"
@@ -5524,6 +5700,16 @@ function EditorialDashboardContent() {
                                 className="border border-gray-300 text-xs px-3 py-1 cursor-pointer"
                               >
                                 View
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={loadingEditStoryId === s.id}
+                                onClick={() => handleOpenEditCatalogWork(s)}
+                                className="text-xs px-3 py-1 text-blue-700 border-blue-300 hover:bg-blue-50 font-semibold cursor-pointer"
+                              >
+                                {loadingEditStoryId === s.id ? "Loading..." : "Edit"}
                               </Button>
                               {s.status === "UNPUBLISHED" ? (
                                 <Button
@@ -10566,6 +10752,7 @@ function EditorialDashboardContent() {
                       const target = viewingAuthorDetails;
                       setAuthorDetailsModalOpen(false);
                       setViewingAuthorDetails(null);
+                      setEditingCatalogStory(null);
                       setAddSubmissionAuthorTarget(target);
                       setAddSubmissionType("STORY");
                       setAddSubmissionTitle("");
@@ -10917,18 +11104,25 @@ function EditorialDashboardContent() {
             <div className="flex items-center justify-between pb-4 border-b border-gray-200">
               <div>
                 <span className="bg-[#E4F953] text-[#040706] font-bold text-[10px] uppercase tracking-wider px-3 py-1 rounded-xl shadow-xs">
-                  WRITING STUDIO
+                  {editingCatalogStory ? "EDITING ARTICLE" : "WRITING STUDIO"}
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-bold text-gray-950 mt-1">
-                  Write Article for {storyAuthorTarget.name || storyAuthorTarget.email}
+                  {editingCatalogStory
+                    ? `Edit Article — ${storyAuthorTarget.name || storyAuthorTarget.email}`
+                    : `Write Article for ${storyAuthorTarget.name || storyAuthorTarget.email}`}
                 </h2>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Write articles, blogs, essays, or stories with rich text formatting, upload cover art, and publish on behalf of {storyAuthorTarget.name || storyAuthorTarget.email}.
+                  {editingCatalogStory
+                    ? "Update the title, category, description, cover image, or content. The publication status and URL remain unchanged."
+                    : `Write articles, blogs, essays, or stories with rich text formatting, upload cover art, and publish on behalf of ${storyAuthorTarget.name || storyAuthorTarget.email}.`}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setAuthorStoryStudioOpen(false)}
+                onClick={() => {
+                  setAuthorStoryStudioOpen(false);
+                  setEditingCatalogStory(null);
+                }}
                 className="p-2 text-gray-400 hover:text-black rounded-full hover:bg-gray-100 cursor-pointer"
               >
                 <X className="w-6 h-6" />
@@ -11352,7 +11546,10 @@ function EditorialDashboardContent() {
                 type="button"
                 variant="secondary"
                 size="md"
-                onClick={() => setAuthorStoryStudioOpen(false)}
+                onClick={() => {
+                  setAuthorStoryStudioOpen(false);
+                  setEditingCatalogStory(null);
+                }}
                 className="w-full sm:w-auto border border-gray-300 font-medium text-xs cursor-pointer"
               >
                 Cancel
@@ -11381,7 +11578,9 @@ function EditorialDashboardContent() {
                   onClick={() => handleAuthorStorySubmit(true)}
                   className="w-full sm:w-auto font-semibold text-xs cursor-pointer"
                 >
-                  {savingAuthorStory ? "Publishing..." : "Publish Article Directly"}
+                  {savingAuthorStory
+                    ? (editingCatalogStory ? "Saving..." : "Publishing...")
+                    : (editingCatalogStory ? "Save Changes" : "Publish Article Directly")}
                 </Button>
               </div>
             </div>
@@ -11488,23 +11687,31 @@ function EditorialDashboardContent() {
                     </span>
                   </div>
                   <h2 className="text-xl sm:text-2xl font-bold text-gray-950 mt-0.5">
-                    Start Writing for {addSubmissionAuthorTarget.name || addSubmissionAuthorTarget.email}
+                    {editingCatalogStory
+                      ? `Edit ${addSubmissionType === "PAINTING" ? "Visual Arts" : "Video"} — ${addSubmissionAuthorTarget.name || addSubmissionAuthorTarget.email}`
+                      : `Start Writing for ${addSubmissionAuthorTarget.name || addSubmissionAuthorTarget.email}`}
                   </h2>
                   <p className="text-xs text-gray-500">
-                    Choose a content type and submit on behalf of this author.
+                    {editingCatalogStory
+                      ? "Update details, artwork, video link, or cover. The publication status and URL remain unchanged."
+                      : "Choose a content type and submit on behalf of this author."}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setAddSubmissionModalOpen(false)}
+                onClick={() => {
+                  setAddSubmissionModalOpen(false);
+                  setEditingCatalogStory(null);
+                }}
                 className="p-2 text-gray-400 hover:text-black rounded-full hover:bg-gray-100 cursor-pointer"
               >
                 <X className="w-6 h-6" />
               </button>
             </div>
 
-            {/* Type Switcher */}
+            {/* Type Switcher (hidden while editing existing work) */}
+            {!editingCatalogStory && (
             <div className="grid grid-cols-3 gap-2 p-1.5 bg-gray-100 rounded-2xl">
               <button
                 type="button"
@@ -11551,6 +11758,7 @@ function EditorialDashboardContent() {
                 <Video className="w-3.5 h-3.5" /> Video
               </button>
             </div>
+            )}
 
             {/* Error banner */}
             {addSubmissionError && (
@@ -11579,6 +11787,7 @@ function EditorialDashboardContent() {
                     type="button"
                     onClick={() => {
                       setAddSubmissionModalOpen(false);
+                      setEditingCatalogStory(null);
                       setStoryAuthorTarget(addSubmissionAuthorTarget);
                       setStoryStudioTitle("");
                       setStoryStudioDescription("");
@@ -11867,6 +12076,7 @@ function EditorialDashboardContent() {
                                           return null;
                                         });
                                         setAddSubmissionPaintingCoverFile(null);
+                                        setAddSubmissionPaintingCoverRawUrl(null);
                                       }}
                                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
                                     >
@@ -12086,7 +12296,10 @@ function EditorialDashboardContent() {
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => setAddSubmissionModalOpen(false)}
+                onClick={() => {
+                  setAddSubmissionModalOpen(false);
+                  setEditingCatalogStory(null);
+                }}
                 className="w-full sm:w-auto border border-gray-300 font-medium text-xs cursor-pointer"
               >
                 Cancel
@@ -12094,16 +12307,18 @@ function EditorialDashboardContent() {
 
               {addSubmissionType !== "STORY" && (
               <div className="flex items-center gap-2 w-full sm:w-auto">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={savingAddSubmission || !addSubmissionTitle.trim() || !addSubmissionDescription.trim()}
-                  onClick={() => handleAuthorSubmissionSubmit(false)}
-                  className="w-full sm:w-auto border border-gray-300 font-semibold text-xs cursor-pointer"
-                >
-                  {savingAddSubmission ? "Saving..." : "Save as Draft"}
-                </Button>
+                {!editingCatalogStory && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={savingAddSubmission || !addSubmissionTitle.trim() || !addSubmissionDescription.trim()}
+                    onClick={() => handleAuthorSubmissionSubmit(false)}
+                    className="w-full sm:w-auto border border-gray-300 font-semibold text-xs cursor-pointer"
+                  >
+                    {savingAddSubmission ? "Saving..." : "Save as Draft"}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="primary"
@@ -12114,7 +12329,11 @@ function EditorialDashboardContent() {
                   onClick={() => handleAuthorSubmissionSubmit(true)}
                   className="w-full sm:w-auto font-semibold text-xs cursor-pointer"
                 >
-                  {savingAddSubmission ? "Publishing..." : `Publish ${addSubmissionType === "PAINTING" ? "Visual Arts" : "Video"} Directly`}
+                  {savingAddSubmission
+                    ? (editingCatalogStory ? "Saving..." : "Publishing...")
+                    : editingCatalogStory
+                    ? "Save Changes"
+                    : `Publish ${addSubmissionType === "PAINTING" ? "Visual Arts" : "Video"} Directly`}
                 </Button>
               </div>
               )}

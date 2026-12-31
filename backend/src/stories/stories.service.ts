@@ -543,11 +543,20 @@ export class StoriesService {
     return story!;
   }
 
-  async update(id: string, authorId: string, dto: UpdateStoryDto): Promise<StoryRow> {
+  async update(
+    id: string,
+    userId: string,
+    dto: UpdateStoryDto,
+    userRole?: string,
+  ): Promise<StoryRow> {
     const story = await this.findRawStory(id);
-    if (story.authorId !== authorId) throw new ForbiddenException('Not your story');
-    if (!['DRAFT', 'REJECTED', 'PENDING'].includes(story.status)) {
-      throw new BadRequestException('Only DRAFT, REJECTED, or PENDING stories can be edited');
+    const isEditorOrAdmin = ['EDITOR', 'ADMIN'].includes((userRole || '').toUpperCase());
+
+    if (!isEditorOrAdmin) {
+      if (story.authorId !== userId) throw new ForbiddenException('Not your story');
+      if (!['DRAFT', 'REJECTED', 'PENDING'].includes(story.status)) {
+        throw new BadRequestException('Only DRAFT, REJECTED, or PENDING stories can be edited');
+      }
     }
 
     const updates: string[] = ['"updatedAt" = now()'];
@@ -584,7 +593,7 @@ export class StoriesService {
           throw new BadRequestException('Only YouTube video URLs (under 30 minutes) are accepted for video submissions.');
         }
       }
-      params.push(dto.mediaUrl);
+      params.push(dto.mediaUrl?.trim() || null);
       updates.push(`"mediaUrl" = $${params.length}`);
     }
     if (dto.coverImageUrl !== undefined) {
@@ -592,15 +601,33 @@ export class StoriesService {
       updates.push(`"coverImageUrl" = $${params.length}`);
     }
 
-    params.push(id);
+    params.push(story.id);
     const idParamIndex = params.length;
 
-    return (await this.prisma.queryOne<StoryRow>(
+    const updated = (await this.prisma.queryOne<StoryRow>(
       `UPDATE story SET ${updates.join(', ')}
        WHERE id = $${idParamIndex}
-       RETURNING id, title, slug, description, category, "submissionType", "mediaUrl", "coverImageUrl", status, "updatedAt"`,
+       RETURNING id, title, slug, description, content, category, "submissionType", "mediaUrl", "coverImageUrl", status, "updatedAt"`,
       params,
     ))!;
+
+    if (isEditorOrAdmin) {
+      this.revalidateService.revalidate('stories', '/');
+      this.revalidateService.revalidate('stories', '/works');
+      this.revalidateService.revalidate('stories', `/works/${story.slug || story.id}`);
+      await this.notificationsService.recordEditorialAuditLog({
+        userId,
+        targetUserId: story.authorId,
+        type: 'STORY_UPDATED',
+        category: 'EDITORIAL',
+        message: `Edited ${story.submissionType === 'PAINTING' ? 'visual arts work' : story.submissionType === 'VIDEO' ? 'video' : 'article'}: "${updated.title || story.title}"`,
+        relatedStoryId: story.id,
+        entityId: story.id,
+        entityType: 'STORY',
+      });
+    }
+
+    return updated;
   }
 
   async submitForReview(id: string, authorId: string): Promise<{ id: string; status: string }> {

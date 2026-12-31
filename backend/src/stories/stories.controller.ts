@@ -127,13 +127,13 @@ export class StoriesController {
   @Patch(':id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @ApiOperation({ summary: 'Update story title/content (DRAFT or REJECTED only)' })
+  @ApiOperation({ summary: 'Update story (author for DRAFT/REJECTED/PENDING, or editor/admin for any status)' })
   async update(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
     @Body() dto: UpdateStoryDto,
   ) {
-    return this.storiesService.update(id, user.id, dto);
+    return this.storiesService.update(id, user.id, dto, user.role);
   }
 
   @Post(':id/submit')
